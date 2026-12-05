@@ -344,7 +344,7 @@ function showResult() {
   $('rWarn').textContent = result.warn.join(" ");
   const h = new Date().getHours();
   $('beforeFood').selectedIndex = h < 10 ? 0 : 1;
-  $('saveMsg').textContent = ""; $('saveBtn').disabled = false;
+  $('saveMsg').textContent = ""; $('saveBtn').disabled = false; $('saveBtn').hidden = mode === 'sibo';
   $('resultCard').hidden = false;
   if (mode === 'sibo') { siboReading(); }
   else { setTimer(60); }
@@ -377,6 +377,9 @@ function setMode(m) {
   $('modeEveryday').classList.toggle('on', m === 'everyday'); $('modeSibo').classList.toggle('on', m === 'sibo');
   $('siboCard').hidden = $('siboPrepBox').hidden = m !== 'sibo'; $('everydayFields').hidden = m === 'sibo';
   $('siboReadBox').hidden = true; $('siboEndBtn').hidden = true;
+  const home = m === 'sibo' ? $('siboCard') : $('resultCard');
+  home.appendChild($('timerBtn')); home.appendChild($('nextAt'));
+  $('nextAt').hidden = m === 'sibo'; $('timerBtn').hidden = true;
   $('resultCard').hidden = true;
   if (m === 'sibo') { loadSibo(); renderSibo(); } else { $('connectBtn').hidden = false; }
 }
@@ -455,7 +458,7 @@ async function save(over) {
   if (DEMO) { $('saveMsg').className = "msg warn"; $('saveMsg').textContent = "Practice: not saved."; return; }
   if (!getCode()) {
     const v = $('codeInput').value.trim();
-    if (!v) { $('codeRow').hidden = false; $('saveMsg').className = "msg warn"; $('saveMsg').textContent = "Enter the sheet code once on this device."; return; }
+    if (!v) { $('codeRow').hidden = false; $('saveBtn').hidden = false; $('saveMsg').className = "msg warn"; $('saveMsg').textContent = "Enter the sheet code once on this device."; return; }
     setCode(v);
   }
   $('saveBtn').disabled = true; $('saveMsg').className = "msg"; $('saveMsg').textContent = "Saving…";
@@ -473,7 +476,7 @@ async function save(over) {
     $('saveMsg').className = "msg ok"; $('saveMsg').textContent = "Saved to the AIRE readings sheet.";
   } catch (e) {
     $('saveMsg').className = "msg err"; $('saveMsg').textContent = "Not saved: " + e.message + ". Try again.";
-    $('saveBtn').disabled = false;
+    $('saveBtn').disabled = false; $('saveBtn').hidden = false;
   }
 }
 
@@ -500,8 +503,8 @@ function fakeReading(high) {
 }
 if (DEMO) { $('demoCard').hidden = false; $('demoLow').onclick = () => fakeReading(false); $('demoHigh').onclick = () => fakeReading(true); }
 $('modeSibo').onclick = () => setMode('sibo');
-$('inulinBtn').onclick = () => { sibo.inulinAt = Date.now(); saveSibo(); renderSibo(); setTimer(30); $('resultCard').hidden = false; $('saveMsg').textContent = ""; };
-$('siboEndBtn').onclick = () => { if (sibo && !sibo.done) { sibo.done = true; saveSibo(); } sibo = null; try { localStorage.removeItem(SIBO_KEY); } catch {} renderSibo(); $('resultCard').hidden = true; };
+$('inulinBtn').onclick = () => { sibo.inulinAt = Date.now(); saveSibo(); renderSibo(); setTimer(30); $('resultCard').hidden = true; setStage("Ready", "", 0); };
+$('siboEndBtn').onclick = () => { if (sibo && !sibo.done) { sibo.done = true; saveSibo(); } sibo = null; try { localStorage.removeItem(SIBO_KEY); } catch {} renderSibo(); $('resultCard').hidden = true; $('timerBtn').hidden = true; setStage("Ready", "", 0); };
 try { if (localStorage.getItem('marbleMode') === 'sibo') setMode('sibo'); } catch {}
 $('stopBtn').onclick = stop;
 $('saveBtn').onclick = () => save();
