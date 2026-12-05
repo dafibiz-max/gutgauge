@@ -37,6 +37,7 @@
   td.n, th.n { text-align:right; }
   .verdict { font-size:18px; font-weight:700; margin:10px 0 4px; }
   ul.prep { margin:6px 0 0; padding-left:20px; font-size:14px; }
+  .tbtn { text-decoration:none; font-weight:600; border-radius:8px; padding:10px 16px; background:#e9e6df; color:var(--ink); }
   [hidden] { display:none !important; }
 </style>
 </head>
@@ -50,6 +51,11 @@
     <div class="row" style="margin-top:10px">
       <button id="demoLow">Fake reading: low</button>
       <button id="demoHigh" class="secondary">Fake reading: high</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <a class="tbtn" href="intent:#Intent;action=android.intent.action.SET_TIMER;i.android.intent.extra.alarm.LENGTH=60;B.android.intent.extra.alarm.SKIP_UI=false;S.android.intent.extra.alarm.MESSAGE=AIRE%20test;end">Timer test A</a>
+      <a class="tbtn" href="intent:#Intent;action=android.intent.action.SET_TIMER;package=com.google.android.deskclock;i.android.intent.extra.alarm.LENGTH=60;B.android.intent.extra.alarm.SKIP_UI=false;end">Timer test B</a>
+      <a class="tbtn" href="intent:#Intent;action=android.intent.action.SHOW_TIMERS;package=com.google.android.deskclock;end">Timer test C</a>
     </div>
   </div>
 
