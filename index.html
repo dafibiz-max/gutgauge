@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Marble app v1 (AIRE 2)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#f6f4ef; --card:#fff; --ink:#1f2328; --muted:#6b6f76; --line:#e2ded6; --accent:#2f6f5e; --warn:#a8551b; --bad:#b3261e; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+  main { max-width:640px; margin:0 auto; padding:28px 18px 60px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .sub { color:var(--muted); font-size:14px; margin:0 0 20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; margin-bottom:16px; }
+  button { font:inherit; font-weight:600; border:0; border-radius:8px; padding:10px 16px; background:var(--accent); color:#fff; cursor:pointer; }
+  button.secondary { background:#e9e6df; color:var(--ink); }
+  button:disabled { opacity:.45; cursor:default; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  #stage { font-size:20px; font-weight:600; margin:14px 0 4px; }
+  #stageHint { color:var(--muted); font-size:14px; min-height:20px; }
+  .bar { height:8px; background:#ece9e2; border-radius:4px; overflow:hidden; margin-top:12px; }
+  .bar > div { height:100%; width:0; background:var(--accent); transition:width .4s; }
+  .big { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:6px 0 12px; }
+  .big div { background:#f3f1ec; border-radius:10px; padding:12px; text-align:center; }
+  .big b { display:block; font-size:28px; }
+  .big span { color:var(--muted); font-size:13px; }
+  label { font-size:14px; color:var(--muted); display:block; margin:10px 0 4px; }
+  select, input[type=text] { font:inherit; width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  .msg { font-size:14px; margin-top:10px; }
+  .ok { color:var(--accent); } .warn { color:var(--warn); } .err { color:var(--bad); }
+  .small { font-size:13px; color:var(--muted); }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Marble app <span class="small">v1</span></h1>
+  <p class="sub">Reads the AIRE 2 without FoodMarble's app. Numbers are close estimates for now.</p>
+
+  <div class="card">
+    <div class="row">
+      <button id="connectBtn">Connect &amp; start test</button>
+      <button id="stopBtn" class="secondary" hidden>Stop</button>
+    </div>
+    <p class="small" style="margin:10px 0 0">On the phone: close FoodMarble's app, turn off Bluetooth. Then press the AIRE 2 button.</p>
+    <div id="stage">Not connected</div>
+    <div id="stageHint"></div>
+    <div class="bar"><div id="barFill"></div></div>
+  </div>
+
+  <div class="card" id="resultCard" hidden>
+    <div class="big">
+      <div><b id="rScore">–</b><span>Score (estimate)</span></div>
+      <div><b id="rH2">–</b><span>Hydrogen ppm</span></div>
+      <div><b id="rCH4">–</b><span>Methane ppm</span></div>
+    </div>
+    <div id="rWarn" class="msg warn"></div>
+    <label for="beforeFood">Before food?</label>
+    <select id="beforeFood">
+      <option>Yes (nothing since waking)</option>
+      <option>No (~1 h after a meal)</option>
+      <option>No (~2 h after a meal)</option>
+      <option>No (~3 h after a meal)</option>
+      <option>No</option>
+    </select>
+    <label for="notes">Notes</label>
+    <input type="text" id="notes" placeholder="e.g. which breakfast">
+    <div id="codeRow" hidden>
+      <label for="codeInput">Sheet code</label>
+      <input type="text" id="codeInput" autocomplete="off" placeholder="starts with mb_">
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button id="saveBtn">Save to sheet</button>
+    </div>
+    <div id="saveMsg" class="msg"></div>
+  </div>
+
+  <p class="small" id="mathCheck"></p>
+</main>
+
+<script id="marble-math">
+/* ===== Marble math v1 =====
+   Rebuilt from FoodMarble's own logs (12/4 10:05 PM and 12/5 8:48 AM tests).
+   Exact: byte layout, sensor resistances, humidity correction, methane drift + final step.
+   Estimated: hydrogen curve shape, methane hydrogen-correction curve, 0-10 score. */
+const CAL = { // this device's calibration (FoodMarble download, cal date 2026-10-24)
+  h2: { x:[1.333390474319458,0.40433552861213684,0.24500899016857147,0.1214977279305458,0.076665066], ppm:[0,10,20,50,75] },
+  ch4: {
+    lfab_s2:431, lfab_s2_ec:436, drift_slope:0.722784,
+    ch4_10:613.38245, ch4_50:749.80615,           // already HBF-adjusted (576*1.0649, 702*1.0681)
+    knots:[0,10,50,75],
+    intercept:[0,0.16306200623512268,0.40115800499916077,0.46775200963020325],
+    slope:[0,-0.1468600034713745,-0.2954849898815155,-0.3410800099372864],
+    ec:{ intercept:0.5249999761581421, slope:0.008999999612569809, ref_abs_h:12.619999885559082,
+         t_ll:23.399999618530273, t_ul:35.29999923706055, h_ll:29.600000381469727, h_ul:69.9000015258789,
+         abs_h_ll:8.5, abs_h_ul:20.0 }
+  },
+  score: { a:28.69, b:1.2218 },   // fitted to the two app scores (estimate)
+  limits: { ch4Min:80, ensMin:16, ensMax:1.6e7 }
+};
+
+const clamp = (v,lo,hi) => Math.min(hi, Math.max(lo, v));
+const ensR = raw => Math.pow(2, raw/2048);   // ENS sensor raw -> resistance (matches app exactly)
+
+// 6e400007 (baseline) and 6e40000a (final): u16 h2, u16 ch4, then 4 floats (all big-endian)
+function parseSnapshot(dv) {
+  return { ch4: dv.getUint16(2), temp: dv.getFloat32(4), hum: dv.getFloat32(8), pres: dv.getFloat32(12), bme: dv.getFloat32(16) };
+}
+// 6e400009: base ENS [a,b,c,d] then final ENS [a,b,c,d], u16 big-endian
+function parseEns(dv) {
+  const r = []; for (let i = 0; i < 8; i++) r.push(dv.getUint16(i*2));
+  return { raw:r, baseD: ensR(r[3]), finalD: r[7] ? ensR(r[7]) : null };
+}
+
+function hydrogenPpm(baseD, finalD) {
+  const x = finalD / baseD, X = CAL.h2.x, P = CAL.h2.ppm;
+  if (x >= X[0]) return { ppm:0, over:false };
+  let i = 0; while (i < X.length-2 && x < X[i+1]) i++;
+  const t = (Math.log(x) - Math.log(X[i])) / (Math.log(X[i+1]) - Math.log(X[i]));
+  const ppm = P[i] + t * (P[i+1] - P[i]);
+  return { ppm: Math.max(0, ppm), over: x < X[X.length-1] };
+}
+
+function akima(xs, ys) {           // same as scipy Akima1DInterpolator
+  const n = xs.length, m = [];
+  for (let i = 0; i < n-1; i++) m.push((ys[i+1]-ys[i])/(xs[i+1]-xs[i]));
+  const M = [3*m[0]-2*m[1], 2*m[0]-m[1], ...m, 2*m[n-2]-m[n-3], 3*m[n-2]-2*m[n-3]];
+  const t = [];
+  for (let i = 0; i < n; i++) {
+    const f1 = Math.abs(M[i+3]-M[i+2]), f2 = Math.abs(M[i+1]-M[i]);
+    t.push(f1+f2 > 1e-12 ? (f1*M[i+1] + f2*M[i+2])/(f1+f2) : (M[i+1]+M[i+2])/2);
+  }
+  return h => {
+    h = clamp(h, xs[0], xs[n-1]);
+    let i = 0; while (i < n-2 && h > xs[i+1]) i++;
+    const dx = xs[i+1]-xs[i], s = h - xs[i], mi = m[i];
+    const c = (3*mi - 2*t[i] - t[i+1]) / dx, d = (t[i] + t[i+1] - 2*mi) / (dx*dx);
+    return ys[i] + t[i]*s + c*s*s + d*s*s*s;
+  };
+}
+const ichIntercept = akima(CAL.ch4.knots, CAL.ch4.intercept);
+const ichSlope = akima(CAL.ch4.knots, CAL.ch4.slope);
+
+function absHumidity(T, RH) {
+  const es = 6.112 * Math.exp(17.62*T/(243.12+T));
+  return 216.7 * (RH/100) * es / (273.15 + T);
+}
+
+function methanePpm(h2ppm, base, final) {
+  const C = CAL.ch4, E = C.ec;
+  const T = clamp(base.temp, E.t_ll, E.t_ul), RH = clamp(base.hum, E.h_ll, E.h_ul);
+  const ah = clamp(absHumidity(T, RH), E.abs_h_ll, E.abs_h_ul);
+  const baseEc = base.ch4 * (E.intercept + E.slope*E.ref_abs_h) / (E.intercept + E.slope*ah);
+  const baseLfab = baseEc / C.lfab_s2_ec;
+  const driftFinal = final.ch4 / (1 + C.drift_slope*(baseLfab - 1));
+  const calSlope = (C.ch4_50 - C.ch4_10) / 40, calInt = C.ch4_10 - 10*calSlope;
+  const h = clamp(h2ppm, 0, 75);
+  const raw = (driftFinal - calInt*(1 + ichIntercept(h))) / (calSlope*(1 + ichSlope(h)));
+  return { ppm: Math.max(0, raw), raw };
+}
+
+function partScore(ppm) { const {a,b} = CAL.score; return 1 - Math.exp(-Math.pow(Math.max(ppm,0)/a, b)); }
+function score(h2, ch4) {
+  const f = 1 - (1-partScore(h2))*(1-partScore(ch4));   // 0..1
+  return { shown: Math.round(f*100)/10, device: Math.floor(f*100) };
+}
+
+function compute(base, final, ens) {
+  const warn = [];
+  const L = CAL.limits;
+  if (base.ch4 < L.ch4Min || final.ch4 < L.ch4Min) warn.push("Methane sensor reading looks too low.");
+  if (ens.baseD < L.ensMin || ens.baseD > L.ensMax || !ens.finalD || ens.finalD < L.ensMin || ens.finalD > L.ensMax) warn.push("Hydrogen sensor reading looks out of range.");
+  const h = hydrogenPpm(ens.baseD, ens.finalD);
+  if (h.over) warn.push("Hydrogen is above 75 ppm, past the calibrated range.");
+  const m = methanePpm(h.ppm, base, final);
+  const s = score(h.ppm, m.ppm);
+  return { h2: h.ppm, ch4: m.ppm, ch4Raw: m.raw, score: s.shown, deviceScore: s.device, warn };
+}
+</script>
+
+<script>
+/* ===== Bluetooth + page ===== */
+const U = s => s.length === 4 ? `0000${s}-0000-1000-8000-00805f9b34fb` : s;
+const NUS = n => `6e4000${n}-b5a3-f393-e0a9-e50e24dcca9e`;
+const SVC = { ctrl:U('c000'), opts:U('d000'), sens:NUS('00'), batt:U('e000') };
+const CH = { cmd:U('c001'), state:U('c002'), optW:U('d001'), optR:U('d002'),
+             base:NUS('07'), final:NUS('0a'), ens:NUS('09') };
+const VERSION = "v1 (2026-12-05)";
+
+const $ = id => document.getElementById(id);
+let forceList = false;
+let dev, chars = {}, baseSnap = null, ensBase = null, done = false, lastState = -1, result = null, rawRecord = null;
+
+function setStage(text, hint = "", pct = null) {
+  $('stage').textContent = text; $('stageHint').textContent = hint;
+  if (pct !== null) $('barFill').style.width = pct + "%";
+}
+
+async function write(ch, bytes) { await ch.writeValueWithResponse(new Uint8Array(bytes)); }
+
+async function connect() {
+  if (!navigator.bluetooth) { setStage("This browser can't use Bluetooth", "Open this page in Chrome on the Mac."); return; }
+  done = false; baseSnap = null; ensBase = null; lastState = -1; result = null;
+  $('resultCard').hidden = true; $('saveMsg').textContent = "";
+  try {
+    dev = null;
+    if (!forceList && navigator.bluetooth.getDevices) {
+      try { dev = (await navigator.bluetooth.getDevices()).find(d => (d.name || '').startsWith('AIRE')) || null; } catch {}
+    }
+    const remembered = !!dev;
+    if (!dev) dev = await navigator.bluetooth.requestDevice({ filters:[{ namePrefix:'AIRE' }], optionalServices:Object.values(SVC) });
+    forceList = false;
+    dev.addEventListener('gattserverdisconnected', onDisconnect);
+    setStage("Connecting…", "", 3);
+    let gatt;
+    try {
+      gatt = await Promise.race([dev.gatt.connect(), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000))]);
+    } catch (e) {
+      if (remembered) { try { dev.gatt.disconnect(); } catch {} forceList = true; setStage("Couldn't reach the AIRE 2", "Make sure it's on, then click Connect again.", 0); cleanup(); return; }
+      throw e;
+    }
+    const s = {};
+    for (const [k,u] of Object.entries(SVC)) { try { s[k] = await gatt.getPrimaryService(u); } catch {} }
+    chars.cmd = await s.ctrl.getCharacteristic(CH.cmd);
+    chars.state = await s.ctrl.getCharacteristic(CH.state);
+    chars.optW = await s.opts.getCharacteristic(CH.optW);
+    chars.optR = await s.opts.getCharacteristic(CH.optR);
+    chars.base = await s.sens.getCharacteristic(CH.base);
+    chars.final = await s.sens.getCharacteristic(CH.final);
+    chars.ens = await s.sens.getCharacteristic(CH.ens);
+
+    await write(chars.optW, [0x20, 0xff]);            // start (same as FoodMarble's app)
+    chars.state.addEventListener('characteristicvaluechanged', e => onState(e.target.value));
+    await chars.state.startNotifications();
+    await write(chars.optW, [0x12]); await chars.optR.readValue();
+    await write(chars.optW, [0x13]); await chars.optR.readValue();
+
+    $('connectBtn').disabled = true; $('stopBtn').hidden = false;
+    setStage("Warming up", "About 1½ minutes.", 5);
+  } catch (e) {
+    if (e.name === 'NotFoundError') setStage("Not connected", "No device picked.");
+    else setStage("Couldn't connect", e.message);
+    cleanup();
+  }
+}
+
+async function onState(dv) {
+  const st = dv.getUint8(0);
+  if (st === lastState) return; lastState = st;
+  try {
+    if (st < 0x09) setStage("Warming up", "About 1½ minutes.", 5 + st*8);
+    else if (st === 0x09) setStage("Ready: press the AIRE 2 button", "", 78);
+    else if (st === 0x0a) setStage("Get ready", "Breathe in deeply.", 80);
+    else if (st === 0x0b) {
+      setStage("Blow now", "Press and hold the button and blow steadily.", 85);
+      baseSnap = parseSnapshot(await chars.base.readValue());
+      ensBase = parseEns(await chars.ens.readValue());
+    }
+    else if (st === 0x0c) setStage("Breathing…", "Keep going until the device says stop.", 90);
+    else if (st === 0x0d && !done) { done = true; setStage("Working it out…", "", 95); await finish(); }
+  } catch (e) { setStage("Something went wrong", e.message); }
+}
+
+async function finish() {
+  let final = parseSnapshot(await chars.final.readValue());
+  let ens = parseEns(await chars.ens.readValue());
+  for (let i = 0; i < 4 && (!ens.finalD || !final.ch4); i++) {   // give the device a moment if not ready
+    await new Promise(r => setTimeout(r, 500));
+    final = parseSnapshot(await chars.final.readValue()); ens = parseEns(await chars.ens.readValue());
+  }
+  const base = baseSnap || parseSnapshot(await chars.base.readValue());
+  result = compute(base, final, ens);
+  rawRecord = { time:new Date().toISOString(), page:VERSION, base, final, ensRaw:ens.raw, result };
+  showResult();
+  try { await write(chars.cmd, [result.deviceScore]); await write(chars.optW, [0x20, 0xff]); } catch {}
+  setStage("Done", "The device will turn itself off.", 100);
+}
+
+function showResult() {
+  $('rScore').textContent = result.score.toFixed(1);
+  $('rH2').textContent = result.h2.toFixed(1);
+  $('rCH4').textContent = result.ch4.toFixed(1);
+  $('rWarn').textContent = result.warn.join(" ");
+  const h = new Date().getHours();
+  $('beforeFood').selectedIndex = h < 10 ? 0 : 1;
+  $('resultCard').hidden = false;
+}
+
+function onDisconnect() { if (!done && $('stage').textContent !== "Couldn't reach the AIRE 2") setStage("Device disconnected", "Turn it on and try again.", 0); cleanup(); }
+function cleanup() { $('connectBtn').disabled = false; $('stopBtn').hidden = true; }
+async function stop() { try { await write(chars.cmd, [0xff]); } catch {} try { dev.gatt.disconnect(); } catch {} cleanup(); setStage("Stopped", "", 0); }
+
+/* ===== Saving to the "AIRE readings" Google Sheet ===== */
+const SHEET_URL = "https://script.google.com/macros/s/AKfycbwUszjijHF_kFnm46ZNcGoxy2CatcnMAC7mMQGXEMDv_0josfdOKZHdvBHuG644MHuj/exec";
+function getCode() { try { return localStorage.getItem('marbleSheetCode') || ''; } catch { return ''; } }
+function setCode(v) { try { localStorage.setItem('marbleSheetCode', v); } catch {} }
+const pad = n => String(n).padStart(2,'0');
+function dateStr(d) { return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; }
+function timeStr(d) { let h = d.getHours(), ap = h < 12 ? 'AM' : 'PM'; h = h % 12 || 12; return `${h}:${pad(d.getMinutes())} ${ap}`; }
+const r1 = v => Math.round(v*10)/10;
+
+async function save() {
+  if (!result) return;
+  if (!getCode()) {
+    const v = $('codeInput').value.trim();
+    if (!v) { $('codeRow').hidden = false; $('saveMsg').className = "msg warn"; $('saveMsg').textContent = "Enter the sheet code once on this device."; return; }
+    setCode(v);
+  }
+  $('saveBtn').disabled = true; $('saveMsg').className = "msg"; $('saveMsg').textContent = "Saving…";
+  try {
+    const d = new Date(rawRecord.time);
+    rawRecord.beforeFood = $('beforeFood').value; rawRecord.notes = $('notes').value.trim();
+    const body = { token: getCode(), raw: rawRecord, reading: {
+      date: dateStr(d), time: timeStr(d), score: result.score, h2: r1(result.h2), ch4: r1(result.ch4),
+      beforeFood: $('beforeFood').value, notes: $('notes').value.trim(), source: "Marble page (estimate)" } };
+    const res = await fetch(SHEET_URL, { method:"POST", headers:{ "Content-Type":"text/plain;charset=utf-8" }, body: JSON.stringify(body) });
+    const out = await res.json();
+    if (!out.ok) { if (out.error === 'bad code') { setCode(''); $('codeRow').hidden = false; } throw new Error(out.error === 'bad code' ? "wrong sheet code" : (out.error || "the sheet said no")); }
+    $('codeRow').hidden = true;
+    $('saveMsg').className = "msg ok"; $('saveMsg').textContent = "Saved to the AIRE readings sheet.";
+  } catch (e) {
+    $('saveMsg').className = "msg err"; $('saveMsg').textContent = "Not saved: " + e.message + ". Try again.";
+    $('saveBtn').disabled = false;
+  }
+}
+
+/* ===== Math check against FoodMarble's two saved tests ===== */
+function mathCheck() {
+  const tests = [
+    { name:"12/4 10:05 PM", app:[8.8,43.7,14.4], base:{ch4:493,temp:22.611025,hum:86.217804}, final:{ch4:892}, ens:[0x78e5,0x8f8f,0x9c69,0x7c9c,0x78fc,0x8f33,0x9bc5,0x65f9] },
+    { name:"12/5 8:48 AM", app:[1.8,7.6,0.0], base:{ch4:375,temp:15.65497,hum:64.600815}, final:{ch4:572}, ens:[0xb1f0,0x9548,0xa393,0x80ed,0xb145,0x94f5,0xa33a,0x7a01] }
+  ];
+  return tests.map(t => {
+    const r = compute(t.base, t.final, { raw:t.ens, baseD:ensR(t.ens[3]), finalD:ensR(t.ens[7]) });
+    return `${t.name}: score ${r.score.toFixed(1)} / H₂ ${r.h2.toFixed(1)} / CH₄ ${r.ch4.toFixed(1)} (FoodMarble ${t.app[0]} / ${t.app[1]} / ${t.app[2]})`;
+  });
+}
+
+$('connectBtn').onclick = connect;
+$('stopBtn').onclick = stop;
+$('saveBtn').onclick = save;
+$('mathCheck').innerHTML = "Math check — " + mathCheck().join("<br>");
+</script>
+</body>
+</html>
