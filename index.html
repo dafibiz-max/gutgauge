@@ -38,16 +38,25 @@
   .verdict { font-size:18px; font-weight:700; margin:10px 0 4px; }
   ul.prep { margin:6px 0 0; padding-left:20px; font-size:14px; }
   .tbtn { text-decoration:none; font-weight:600; border-radius:8px; padding:10px 16px; background:#e9e6df; color:var(--ink); }
+  .wide { display:block; width:100%; padding:14px 16px; font-size:17px; margin-top:10px; text-align:center; }
+  .linkbtn { text-decoration:none; font-weight:600; border-radius:8px; background:#e9e6df; color:var(--ink); margin-top:12px; }
+  .next { background:#eef5f2; border-radius:10px; padding:14px; margin-bottom:6px; }
+  .step { font-size:13px; font-weight:700; color:var(--accent); margin-bottom:4px; }
+  .nexttext { font-size:19px; font-weight:600; line-height:1.3; }
+  .help { margin:10px 0 0; text-align:center; }
+  .center { text-align:center; margin-top:6px; }
+  details.fold summary { cursor:pointer; font-weight:600; }
+  details.card.fold { padding:14px 18px; }
   [hidden] { display:none !important; }
 </style>
 </head>
 <body>
 <main>
   <h1>Marble app <span class="small">v1.2</span></h1>
-  <p class="sub">Reads the AIRE 2 without FoodMarble's app. Numbers are close estimates for now.</p>
+  <p class="sub">Your AIRE 2 reader. Numbers are close estimates for now.</p>
 
   <div class="card" id="demoCard" hidden style="border-color:var(--warn)">
-    <b class="warn">Practice mode</b> <span class="small">Fake numbers. Nothing saves to the sheet. Timers are 1 minute.</span>
+    <b class="warn">Practice mode</b> <span class="small">Fake numbers. Nothing saves. Timers are 1 minute.</span>
     <div class="row" style="margin-top:10px">
       <button id="demoLow">Fake reading: low</button>
       <button id="demoHigh" class="secondary">Fake reading: high</button>
@@ -59,37 +68,22 @@
     <button id="modeSibo">SIBO test</button>
   </div>
 
-  <div class="card" id="siboCard" hidden>
-    <b>SIBO test (Dr. Davis)</b>
-    <ul class="prep" id="siboPrep">
-      <li>2 weeks before: no yogurt, kefir, fermented foods or probiotics.</li>
-      <li>Day before: no fiber, sugar, fruit, starchy veg, onions, garlic, dairy or alcohol. Water only overnight.</li>
-    </ul>
-    <div id="siboStatus" class="msg">Step 1: take your baseline reading.</div>
-    <div class="row" style="margin-top:10px">
-      <button id="inulinBtn" hidden>I took 2 tsp inulin</button>
-      <button id="siboEndBtn" class="secondary" hidden>End test</button>
+  <section class="card">
+    <div id="siboCard" class="next" hidden>
+      <div class="step" id="siboStep">SIBO test · Step 1 of 3</div>
+      <div class="nexttext" id="siboStatus">Blow once before eating. This is your baseline.</div>
+      <div id="siboVerdict" class="verdict"></div>
+      <button id="inulinBtn" class="wide" hidden>I took 2 tsp inulin</button>
     </div>
-    <div id="siboVerdict" class="verdict"></div>
-    <table id="siboTable" hidden>
-      <thead><tr><th>Time</th><th>After inulin</th><th class="n">Units</th><th class="n">Rise</th><th class="n">CH₄ ppm</th></tr></thead>
-      <tbody></tbody>
-    </table>
-    <p class="small" id="siboFoot" hidden>Units = hydrogen ppm ÷ 5 (Davis). Methane shown, not judged.</p>
-  </div>
-
-  <div class="card">
-    <div class="row">
-      <button id="connectBtn">Connect &amp; start test</button>
-      <button id="stopBtn" class="secondary" hidden>Stop</button>
-    </div>
-    <p class="small" style="margin:10px 0 0">Close FoodMarble's app. Then press the AIRE 2 button.</p>
-    <div id="stage">Not connected</div>
+    <button id="connectBtn" class="wide">Connect &amp; blow</button>
+    <button id="stopBtn" class="secondary wide" hidden>Stop</button>
+    <p class="small help">Close FoodMarble's app. Then press the AIRE 2 button.</p>
+    <div id="stage">Ready</div>
     <div id="stageHint"></div>
     <div class="bar"><div id="barFill"></div></div>
-  </div>
+  </section>
 
-  <div class="card" id="resultCard" hidden>
+  <section class="card" id="resultCard" hidden>
     <div class="big">
       <div><b id="rScore">–</b><span>Score (estimate)</span></div>
       <div><b id="rH2">–</b><span>Hydrogen ppm</span></div>
@@ -97,32 +91,50 @@
     </div>
     <div id="rWarn" class="msg warn"></div>
     <div id="everydayFields">
-    <label for="beforeFood">Before food?</label>
-    <select id="beforeFood">
-      <option>Yes (nothing since waking)</option>
-      <option>No (~1 h after a meal)</option>
-      <option>No (~2 h after a meal)</option>
-      <option>No (~3 h after a meal)</option>
-      <option>No</option>
-    </select>
-    <label for="notes">Notes</label>
-    <input type="text" id="notes" placeholder="e.g. which breakfast">
+      <label for="beforeFood">Before food?</label>
+      <select id="beforeFood">
+        <option>Yes (nothing since waking)</option>
+        <option>No (~1 h after a meal)</option>
+        <option>No (~2 h after a meal)</option>
+        <option>No (~3 h after a meal)</option>
+        <option>No</option>
+      </select>
+      <label for="notes">Notes</label>
+      <input type="text" id="notes" placeholder="e.g. which breakfast">
     </div>
     <div id="codeRow" hidden>
       <label for="codeInput">Sheet code</label>
       <input type="text" id="codeInput" autocomplete="off" placeholder="starts with mb_">
     </div>
-    <div class="row" style="margin-top:14px">
-      <button id="saveBtn">Save to sheet</button>
-    </div>
+    <button id="saveBtn" class="wide" style="margin-top:14px">Save to sheet</button>
     <div id="saveMsg" class="msg"></div>
-    <div class="row" style="margin-top:12px">
-      <a id="timerBtn" class="secondary" style="text-decoration:none;font-weight:600;border-radius:8px;padding:10px 16px;background:#e9e6df;color:var(--ink)">Set timer</a>
-      <span class="small" id="nextAt"></span>
-    </div>
-  </div>
+    <a id="timerBtn" class="wide linkbtn" hidden>Set timer</a>
+    <div class="small center" id="nextAt"></div>
+  </section>
 
-  <p class="small" id="mathCheck"></p>
+  <details class="card fold" id="siboPrepBox" hidden>
+    <summary>Before test day</summary>
+    <ul class="prep" id="siboPrep">
+      <li>2 weeks before: no yogurt, kefir, fermented foods or probiotics.</li>
+      <li>Day before: meat, eggs, fish, leafy greens. No fiber, sugar, fruit, starchy veg, onions, garlic, dairy or alcohol. Water only overnight.</li>
+    </ul>
+  </details>
+
+  <details class="card fold" id="siboReadBox" hidden open>
+    <summary>Readings so far</summary>
+    <table id="siboTable">
+      <thead><tr><th>Time</th><th>After inulin</th><th class="n">Units</th><th class="n">Rise</th><th class="n">CH₄</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="small" id="siboFoot">Units = hydrogen ppm ÷ 5 (Davis). Methane shown, not judged.</p>
+  </details>
+
+  <button id="siboEndBtn" class="secondary wide" hidden>End this test</button>
+
+  <details class="fold small" style="margin-top:18px">
+    <summary>How close are the numbers?</summary>
+    <p id="mathCheck"></p>
+  </details>
 </main>
 
 <script id="marble-math">
@@ -363,26 +375,30 @@ const units = h2 => Math.min(10, Math.max(0, h2/5));
 function setMode(m) {
   mode = m; try { localStorage.setItem('marbleMode', m); } catch {}
   $('modeEveryday').classList.toggle('on', m === 'everyday'); $('modeSibo').classList.toggle('on', m === 'sibo');
-  $('siboCard').hidden = m !== 'sibo'; $('everydayFields').hidden = m === 'sibo';
+  $('siboCard').hidden = $('siboPrepBox').hidden = m !== 'sibo'; $('everydayFields').hidden = m === 'sibo';
+  $('siboReadBox').hidden = true; $('siboEndBtn').hidden = true;
   $('resultCard').hidden = true;
-  if (m === 'sibo') { loadSibo(); renderSibo(); }
+  if (m === 'sibo') { loadSibo(); renderSibo(); } else { $('connectBtn').hidden = false; }
 }
 
 function renderSibo() {
-  const s = sibo, st = $('siboStatus');
-  $('inulinBtn').hidden = true; $('siboEndBtn').hidden = !s; $('siboVerdict').textContent = s && s.verdict ? s.verdict : "";
-  $('siboPrep').hidden = !!(s && s.baseline);
-  if (!s || !s.baseline) st.textContent = "Step 1: take your baseline reading.";
-  else if (s.done) st.textContent = s.verdict ? "Test done." : "Test ended.";
+  const s = sibo, st = $('siboStatus'), step = $('siboStep');
+  $('inulinBtn').hidden = true; $('connectBtn').hidden = false;
+  $('siboVerdict').textContent = s && s.verdict ? s.verdict : "";
+  $('siboEndBtn').hidden = !s;
+  $('siboPrepBox').open = !(s && s.baseline);
+  if (!s || !s.baseline) { step.textContent = "SIBO test · Step 1 of 3"; st.textContent = "Blow once before eating. This is your baseline."; }
+  else if (s.done) { step.textContent = "SIBO test · Done"; st.textContent = s.verdict ? "Test finished." : "Test ended."; $('connectBtn').hidden = true; }
   else if (!s.inulinAt) {
-    if (s.baseline.units >= 3.5) st.textContent = `Baseline ${s.baseline.units.toFixed(1)} is high (3.5 or more). Test again in 15–20 minutes. Still high: try another day.`;
-    else { st.textContent = `Baseline ${s.baseline.units.toFixed(1)}. Take 2 tsp inulin (in coffee is fine), then tap the button.`; $('inulinBtn').hidden = false; }
+    if (s.baseline.units >= 3.5) { step.textContent = "SIBO test · Step 1 of 3"; st.textContent = `Baseline ${s.baseline.units.toFixed(1)} is high. Wait 15–20 min and blow again. Still high: try another day.`; }
+    else { step.textContent = "SIBO test · Step 2 of 3"; st.textContent = `Baseline ${s.baseline.units.toFixed(1)}. Now take 2 tsp inulin, then tap below.`; $('inulinBtn').hidden = false; $('connectBtn').hidden = true; }
   } else {
-    const next = nextDue();
-    st.textContent = next ? `Next reading at ${timeStr(next)} (every 30 min, up to 3 hours).` : "3 hours done.";
+    const next = nextDue(), n = s.readings.length + 1;
+    step.textContent = "SIBO test · Step 3 of 3";
+    st.textContent = next ? `Blow at ${timeStr(next)} (reading ${n} of 6).` : "3 hours done.";
   }
   const rows = s ? [s.baseline, ...s.readings].filter(Boolean) : [];
-  $('siboTable').hidden = $('siboFoot').hidden = !rows.length;
+  $('siboReadBox').hidden = !rows.length;
   $('siboTable').querySelector('tbody').innerHTML = rows.map(r =>
     `<tr><td>${timeStr(new Date(r.t))}</td><td>${r.mins == null ? 'Baseline' : r.mins + ' min'}</td><td class="n">${r.units.toFixed(1)}</td><td class="n">${r.rise == null ? '' : (r.rise >= 0 ? '+' : '') + r.rise.toFixed(1)}</td><td class="n">${r.ch4.toFixed(1)}</td></tr>`).join('');
 }
