@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Marble app v1.2 (AIRE 2)</title>
+<title>Marble app v1.3 (AIRE 2)</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { --bg:#f6f4ef; --card:#fff; --ink:#1f2328; --muted:#6b6f76; --line:#e2ded6; --accent:#2f6f5e; --warn:#a8551b; --bad:#b3261e; }
@@ -52,7 +52,7 @@
 </head>
 <body>
 <main>
-  <h1>Marble app <span class="small">v1.2</span></h1>
+  <h1>Marble app <span class="small">v1.3</span></h1>
   <p class="sub">Your AIRE 2 reader. Numbers are close estimates for now.</p>
 
   <div class="card" id="demoCard" hidden style="border-color:var(--warn)">
@@ -111,14 +111,6 @@
     <a id="timerBtn" class="wide linkbtn" hidden>Set timer</a>
     <div class="small center" id="nextAt"></div>
   </section>
-
-  <details class="card fold" id="siboPrepBox" hidden>
-    <summary>Before test day</summary>
-    <ul class="prep" id="siboPrep">
-      <li>2 weeks before: no yogurt, kefir, fermented foods or probiotics.</li>
-      <li>Day before: meat, eggs, fish, leafy greens. No fiber, sugar, fruit, starchy veg, onions, garlic, dairy or alcohol. Water only overnight.</li>
-    </ul>
-  </details>
 
   <details class="card fold" id="siboReadBox" hidden open>
     <summary>Readings so far</summary>
@@ -244,7 +236,7 @@ const NUS = n => `6e4000${n}-b5a3-f393-e0a9-e50e24dcca9e`;
 const SVC = { ctrl:U('c000'), opts:U('d000'), sens:NUS('00'), batt:U('e000') };
 const CH = { cmd:U('c001'), state:U('c002'), optW:U('d001'), optR:U('d002'),
              base:NUS('07'), final:NUS('0a'), ens:NUS('09') };
-const VERSION = "v1.2 (2026-12-05)";
+const VERSION = "v1.3 (2026-12-05)";
 
 const $ = id => document.getElementById(id);
 let forceList = false;
@@ -375,7 +367,7 @@ const units = h2 => Math.min(10, Math.max(0, h2/5));
 function setMode(m) {
   mode = m; try { localStorage.setItem('marbleMode', m); } catch {}
   $('modeEveryday').classList.toggle('on', m === 'everyday'); $('modeSibo').classList.toggle('on', m === 'sibo');
-  $('siboCard').hidden = $('siboPrepBox').hidden = m !== 'sibo'; $('everydayFields').hidden = m === 'sibo';
+  $('siboCard').hidden = m !== 'sibo'; $('everydayFields').hidden = m === 'sibo';
   $('siboReadBox').hidden = true; $('siboEndBtn').hidden = true;
   const home = m === 'sibo' ? $('siboCard') : $('resultCard');
   home.appendChild($('timerBtn')); home.appendChild($('nextAt'));
@@ -389,7 +381,6 @@ function renderSibo() {
   $('inulinBtn').hidden = true; $('connectBtn').hidden = false;
   $('siboVerdict').textContent = s && s.verdict ? s.verdict : "";
   $('siboEndBtn').hidden = !s;
-  $('siboPrepBox').open = !(s && s.baseline);
   if (!s || !s.baseline) { step.textContent = "SIBO test · Step 1 of 3"; st.textContent = "Blow once before eating. This is your baseline."; }
   else if (s.done) { step.textContent = "SIBO test · Done"; st.textContent = s.verdict ? "Test finished." : "Test ended."; $('connectBtn').hidden = true; }
   else if (!s.inulinAt) {
