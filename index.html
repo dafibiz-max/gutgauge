@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Marble app v1 (AIRE 2)</title>
+<title>Marble app v1.1 (AIRE 2)</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { --bg:#f6f4ef; --card:#fff; --ink:#1f2328; --muted:#6b6f76; --line:#e2ded6; --accent:#2f6f5e; --warn:#a8551b; --bad:#b3261e; }
@@ -29,6 +29,14 @@
   .msg { font-size:14px; margin-top:10px; }
   .ok { color:var(--accent); } .warn { color:var(--warn); } .err { color:var(--bad); }
   .small { font-size:13px; color:var(--muted); }
+  .tabs { display:flex; gap:6px; margin:0 0 16px; }
+  .tabs button { background:#e9e6df; color:var(--ink); flex:1; }
+  .tabs button.on { background:var(--accent); color:#fff; }
+  table { width:100%; border-collapse:collapse; font-size:14px; margin-top:10px; }
+  th, td { text-align:left; padding:6px 4px; border-bottom:1px solid var(--line); }
+  td.n, th.n { text-align:right; }
+  .verdict { font-size:18px; font-weight:700; margin:10px 0 4px; }
+  ul.prep { margin:6px 0 0; padding-left:20px; font-size:14px; }
   [hidden] { display:none !important; }
 </style>
 </head>
@@ -36,6 +44,30 @@
 <main>
   <h1>Marble app <span class="small">v1</span></h1>
   <p class="sub">Reads the AIRE 2 without FoodMarble's app. Numbers are close estimates for now.</p>
+
+  <div class="tabs">
+    <button id="modeEveryday" class="on">Everyday</button>
+    <button id="modeSibo">SIBO test</button>
+  </div>
+
+  <div class="card" id="siboCard" hidden>
+    <b>SIBO test (Dr. Davis)</b>
+    <ul class="prep" id="siboPrep">
+      <li>2 weeks before: no yogurt, kefir, fermented foods or probiotics.</li>
+      <li>Day before: no fiber, sugar, fruit, starchy veg, onions, garlic, dairy or alcohol. Water only overnight.</li>
+    </ul>
+    <div id="siboStatus" class="msg">Step 1: take your baseline reading.</div>
+    <div class="row" style="margin-top:10px">
+      <button id="inulinBtn" hidden>I took 2 tsp inulin</button>
+      <button id="siboEndBtn" class="secondary" hidden>End test</button>
+    </div>
+    <div id="siboVerdict" class="verdict"></div>
+    <table id="siboTable" hidden>
+      <thead><tr><th>Time</th><th>After inulin</th><th class="n">Units</th><th class="n">Rise</th><th class="n">CH₄ ppm</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="small" id="siboFoot" hidden>Units = hydrogen ppm ÷ 5 (Davis). Methane shown, not judged.</p>
+  </div>
 
   <div class="card">
     <div class="row">
@@ -55,6 +87,7 @@
       <div><b id="rCH4">–</b><span>Methane ppm</span></div>
     </div>
     <div id="rWarn" class="msg warn"></div>
+    <div id="everydayFields">
     <label for="beforeFood">Before food?</label>
     <select id="beforeFood">
       <option>Yes (nothing since waking)</option>
@@ -65,6 +98,7 @@
     </select>
     <label for="notes">Notes</label>
     <input type="text" id="notes" placeholder="e.g. which breakfast">
+    </div>
     <div id="codeRow" hidden>
       <label for="codeInput">Sheet code</label>
       <input type="text" id="codeInput" autocomplete="off" placeholder="starts with mb_">
@@ -73,6 +107,10 @@
       <button id="saveBtn">Save to sheet</button>
     </div>
     <div id="saveMsg" class="msg"></div>
+    <div class="row" style="margin-top:12px">
+      <a id="timerBtn" class="secondary" style="text-decoration:none;font-weight:600;border-radius:8px;padding:10px 16px;background:#e9e6df;color:var(--ink)">Set timer</a>
+      <span class="small" id="nextAt"></span>
+    </div>
   </div>
 
   <p class="small" id="mathCheck"></p>
@@ -185,7 +223,7 @@ const NUS = n => `6e4000${n}-b5a3-f393-e0a9-e50e24dcca9e`;
 const SVC = { ctrl:U('c000'), opts:U('d000'), sens:NUS('00'), batt:U('e000') };
 const CH = { cmd:U('c001'), state:U('c002'), optW:U('d001'), optR:U('d002'),
              base:NUS('07'), final:NUS('0a'), ens:NUS('09') };
-const VERSION = "v1 (2026-12-05)";
+const VERSION = "v1.1 (2026-12-05)";
 
 const $ = id => document.getElementById(id);
 let forceList = false;
@@ -285,7 +323,88 @@ function showResult() {
   $('rWarn').textContent = result.warn.join(" ");
   const h = new Date().getHours();
   $('beforeFood').selectedIndex = h < 10 ? 0 : 1;
+  $('saveMsg').textContent = ""; $('saveBtn').disabled = false;
   $('resultCard').hidden = false;
+  if (mode === 'sibo') { siboReading(); }
+  else { setTimer(60); }
+}
+
+/* ===== Timer hand-off to the phone's Clock app ===== */
+function setTimer(mins, at) {
+  const due = at || new Date(Date.now() + mins*60000);
+  $('nextAt').textContent = "Next reading at " + timeStr(due);
+  const secs = Math.max(60, Math.round((due - Date.now())/1000));
+  $('timerBtn').textContent = "Set timer (" + Math.round(secs/60) + " min)";
+  $('timerBtn').href = "intent:#Intent;action=android.intent.action.SET_TIMER;i.android.intent.extra.alarm.LENGTH=" + secs +
+    ";B.android.intent.extra.alarm.SKIP_UI=true;S.android.intent.extra.alarm.MESSAGE=AIRE%20reading;end";
+  $('timerBtn').hidden = !/Android/i.test(navigator.userAgent);
+}
+
+/* ===== SIBO test (Dr. Davis, Super Gut ch. 8 + Dan's guide) =====
+   Baseline before food (guide: under 3.5 to go ahead), 2 tsp inulin, a reading every 30 min up to 3 h.
+   Units = hydrogen ppm / 5 (Davis: each unit = 5 ppm H2).
+   Within 90 min: over 6 = SIBO very likely; 4-6 or a rise of 4+ = likely SIBO. After 90 min: not definite. */
+let mode = 'everyday', sibo = null;
+function loadSibo() { try { sibo = JSON.parse(localStorage.getItem('marbleSibo') || 'null'); } catch { sibo = null; } }
+function saveSibo() { try { localStorage.setItem('marbleSibo', JSON.stringify(sibo)); } catch {} }
+const units = h2 => Math.min(10, Math.max(0, h2/5));
+
+function setMode(m) {
+  mode = m; try { localStorage.setItem('marbleMode', m); } catch {}
+  $('modeEveryday').classList.toggle('on', m === 'everyday'); $('modeSibo').classList.toggle('on', m === 'sibo');
+  $('siboCard').hidden = m !== 'sibo'; $('everydayFields').hidden = m === 'sibo';
+  $('resultCard').hidden = true;
+  if (m === 'sibo') { loadSibo(); renderSibo(); }
+}
+
+function renderSibo() {
+  const s = sibo, st = $('siboStatus');
+  $('inulinBtn').hidden = true; $('siboEndBtn').hidden = !s; $('siboVerdict').textContent = s && s.verdict ? s.verdict : "";
+  $('siboPrep').hidden = !!(s && s.baseline);
+  if (!s || !s.baseline) st.textContent = "Step 1: take your baseline reading.";
+  else if (s.done) st.textContent = s.verdict ? "Test done." : "Test ended.";
+  else if (!s.inulinAt) {
+    if (s.baseline.units >= 3.5) st.textContent = `Baseline ${s.baseline.units.toFixed(1)} is high (3.5 or more). Test again in 15–20 minutes. Still high: try another day.`;
+    else { st.textContent = `Baseline ${s.baseline.units.toFixed(1)}. Take 2 tsp inulin (in coffee is fine), then tap the button.`; $('inulinBtn').hidden = false; }
+  } else {
+    const next = nextDue();
+    st.textContent = next ? `Next reading at ${timeStr(next)} (every 30 min, up to 3 hours).` : "3 hours done.";
+  }
+  const rows = s ? [s.baseline, ...s.readings].filter(Boolean) : [];
+  $('siboTable').hidden = $('siboFoot').hidden = !rows.length;
+  $('siboTable').querySelector('tbody').innerHTML = rows.map(r =>
+    `<tr><td>${timeStr(new Date(r.t))}</td><td>${r.mins == null ? 'Baseline' : r.mins + ' min'}</td><td class="n">${r.units.toFixed(1)}</td><td class="n">${r.rise == null ? '' : (r.rise >= 0 ? '+' : '') + r.rise.toFixed(1)}</td><td class="n">${r.ch4.toFixed(1)}</td></tr>`).join('');
+}
+
+function nextDue() {
+  if (!sibo || !sibo.inulinAt || sibo.done) return null;
+  for (let k = 1; k <= 6; k++) { const d = new Date(sibo.inulinAt + k*30*60000); if (d > Date.now() - 5*60000 && !sibo.readings.some(r => r.mins >= k*30 - 10)) return d; }
+  return null;
+}
+
+function siboReading() {
+  const now = Date.now(), u = units(result.h2);
+  let note;
+  if (!sibo || sibo.done) sibo = { started: now, baseline: null, inulinAt: null, readings: [], verdict: "", done: false };
+  if (!sibo.inulinAt) {
+    sibo.baseline = { t: now, mins: null, units: u, rise: null, h2: result.h2, ch4: result.ch4 };
+    note = `SIBO test: baseline ${u.toFixed(1)} units` + (u >= 3.5 ? " (high, retest)" : "");
+  } else {
+    const mins = Math.round((now - sibo.inulinAt)/60000), rise = u - sibo.baseline.units;
+    sibo.readings.push({ t: now, mins, units: u, rise, h2: result.h2, ch4: result.ch4 });
+    let v = "";
+    if (mins <= 90) { if (u > 6) v = "SIBO very likely (over 6 within 90 min)."; else if (u >= 4 || rise >= 4) v = "Likely SIBO (4–6, or a rise of 4+, within 90 min)."; }
+    else if (u >= 4 || rise >= 4) v = "Rise after 90 min: not definite (could be lower small intestine or colon).";
+    if (v) { sibo.verdict = v + " You can stop."; sibo.done = true; }
+    else if (mins >= 175) { sibo.verdict = "Under 4 the whole time: negative."; sibo.done = true; }
+    note = `SIBO test: ${mins} min after inulin, ${u.toFixed(1)} units (${rise >= 0 ? '+' : ''}${rise.toFixed(1)})` + (sibo.done ? ". " + sibo.verdict : "");
+  }
+  saveSibo(); renderSibo();
+  const next = nextDue();
+  if (next) setTimer(0, next); else if (sibo.inulinAt) { $('nextAt').textContent = ""; $('timerBtn').hidden = true; }
+  else setTimer(sibo.baseline.units >= 3.5 ? 15 : 30);
+  if (!sibo.inulinAt && sibo.baseline.units < 3.5) { $('timerBtn').hidden = true; $('nextAt').textContent = ""; }
+  save({ beforeFood: "SIBO test", notes: note });
 }
 
 function onDisconnect() { if (!done && $('stage').textContent !== "Couldn't reach the AIRE 2") setStage("Device disconnected", "Turn it on and try again.", 0); cleanup(); }
@@ -301,7 +420,10 @@ function dateStr(d) { return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.
 function timeStr(d) { let h = d.getHours(), ap = h < 12 ? 'AM' : 'PM'; h = h % 12 || 12; return `${h}:${pad(d.getMinutes())} ${ap}`; }
 const r1 = v => Math.round(v*10)/10;
 
-async function save() {
+let pendingOver = null;
+async function save(over) {
+  over = (over && over.beforeFood) ? over : null;
+  if (over) pendingOver = over; else if (mode === 'sibo') over = pendingOver;
   if (!result) return;
   if (!getCode()) {
     const v = $('codeInput').value.trim();
@@ -311,10 +433,11 @@ async function save() {
   $('saveBtn').disabled = true; $('saveMsg').className = "msg"; $('saveMsg').textContent = "Saving…";
   try {
     const d = new Date(rawRecord.time);
-    rawRecord.beforeFood = $('beforeFood').value; rawRecord.notes = $('notes').value.trim();
+    const bf = over ? over.beforeFood : $('beforeFood').value, nt = over ? over.notes : $('notes').value.trim();
+    rawRecord.beforeFood = bf; rawRecord.notes = nt;
     const body = { token: getCode(), raw: rawRecord, reading: {
       date: dateStr(d), time: timeStr(d), score: result.score, h2: r1(result.h2), ch4: r1(result.ch4),
-      beforeFood: $('beforeFood').value, notes: $('notes').value.trim(), source: "Marble page (estimate)" } };
+      beforeFood: bf, notes: nt, source: "Marble page (estimate)" } };
     const res = await fetch(SHEET_URL, { method:"POST", headers:{ "Content-Type":"text/plain;charset=utf-8" }, body: JSON.stringify(body) });
     const out = await res.json();
     if (!out.ok) { if (out.error === 'bad code') { setCode(''); $('codeRow').hidden = false; } throw new Error(out.error === 'bad code' ? "wrong sheet code" : (out.error || "the sheet said no")); }
@@ -339,8 +462,13 @@ function mathCheck() {
 }
 
 $('connectBtn').onclick = connect;
+$('modeEveryday').onclick = () => setMode('everyday');
+$('modeSibo').onclick = () => setMode('sibo');
+$('inulinBtn').onclick = () => { sibo.inulinAt = Date.now(); saveSibo(); renderSibo(); setTimer(30); $('resultCard').hidden = false; $('saveMsg').textContent = ""; };
+$('siboEndBtn').onclick = () => { if (sibo && !sibo.done) { sibo.done = true; saveSibo(); } sibo = null; try { localStorage.removeItem('marbleSibo'); } catch {} renderSibo(); $('resultCard').hidden = true; };
+try { if (localStorage.getItem('marbleMode') === 'sibo') setMode('sibo'); } catch {}
 $('stopBtn').onclick = stop;
-$('saveBtn').onclick = save;
+$('saveBtn').onclick = () => save();
 $('mathCheck').innerHTML = "Math check — " + mathCheck().join("<br>");
 </script>
 </body>
