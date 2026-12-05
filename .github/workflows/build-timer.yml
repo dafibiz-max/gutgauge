@@ -65,7 +65,7 @@ jobs:
               Intent t = new Intent(AlarmClock.ACTION_SET_TIMER)
                   .putExtra(AlarmClock.EXTRA_LENGTH, mins * 60)
                   .putExtra(AlarmClock.EXTRA_MESSAGE, label)
-                  .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                  .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
                   .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
               try {
                 startActivity(t);
@@ -85,7 +85,7 @@ jobs:
           echo "build-tools: $BT"; echo "android.jar: $JAR"
           cd app
           "$BT/aapt2" link --manifest AndroidManifest.xml -I "$JAR" -o base.apk \
-            --min-sdk-version 26 --target-sdk-version 34 --version-code 1 --version-name 1.0
+            --min-sdk-version 26 --target-sdk-version 34 --version-code 2 --version-name 1.1
           mkdir -p classes dex
           javac --release 11 -classpath "$JAR" -d classes src/com/dafibiz/airetimer/TimerActivity.java
           "$BT/d8" --release --lib "$JAR" --min-api 26 --output dex $(find classes -name '*.class')
