@@ -52,11 +52,6 @@
       <button id="demoLow">Fake reading: low</button>
       <button id="demoHigh" class="secondary">Fake reading: high</button>
     </div>
-    <div class="row" style="margin-top:10px">
-      <a class="tbtn" href="intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=com.google.android.deskclock;component=com.google.android.deskclock/com.android.deskclock.DeskClock;end">Timer test D</a>
-      <a class="tbtn" href="intent:#Intent;action=android.intent.action.SHOW_TIMERS;end">Timer test E</a>
-      <a class="tbtn" href="intent:#Intent;action=android.intent.action.SET_TIMER;component=com.google.android.deskclock/com.android.deskclock.HandleApiCalls;i.android.intent.extra.alarm.LENGTH=60;B.android.intent.extra.alarm.SKIP_UI=false;end">Timer test F</a>
-    </div>
   </div>
 
   <div class="tabs">
@@ -349,8 +344,8 @@ function setTimer(mins, at) {
   $('nextAt').textContent = "Next reading at " + timeStr(due);
   const secs = DEMO ? 60 : Math.max(60, Math.round((due - Date.now())/1000));
   $('timerBtn').textContent = "Set timer (" + Math.round(secs/60) + " min)";
-  $('timerBtn').href = "intent:#Intent;action=android.intent.action.SET_TIMER;i.android.intent.extra.alarm.LENGTH=" + secs +
-    ";B.android.intent.extra.alarm.SKIP_UI=true;S.android.intent.extra.alarm.MESSAGE=AIRE%20reading;end";
+  $('timerBtn').href = "intent://set?m=" + Math.round(secs/60) + "&label=AIRE%20reading#Intent;scheme=airetimer;package=com.dafibiz.airetimer;S.browser_fallback_url=" +
+    encodeURIComponent("https://github.com/dafibiz-max/marble/releases/tag/timer-v1") + ";end";
   $('timerBtn').hidden = !/Android/i.test(navigator.userAgent);
 }
 
