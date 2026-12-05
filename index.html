@@ -335,16 +335,16 @@ async function onState(dv) {
   const st = dv.getUint8(0);
   if (st === lastState) return; lastState = st;
   try {
-    if (st < 0x09) setStage("Warming up", "About 1½ minutes.", 5 + st*8);
-    else if (st === 0x09) setStage("Ready: press the AIRE 2 button", "", 78);
-    else if (st === 0x0a) setStage("Get ready", "Breathe in deeply.", 80);
+    if (st < 0x09) setStage("Warming up", "About 1½ minutes.", 5 + st*11);
+    else if (st === 0x09) setStage("Ready: press the AIRE 2 button", "", 100);
+    else if (st === 0x0a) setStage("Get ready", "Breathe in deeply.", 100);
     else if (st === 0x0b) {
-      setStage("Blow now", "Press and hold the button and blow steadily.", 85);
+      setStage("Blow now", "Press and hold the button and blow steadily.", 100);
       baseSnap = parseSnapshot(await chars.base.readValue());
       ensBase = parseEns(await chars.ens.readValue());
     }
-    else if (st === 0x0c) setStage("Breathing…", "Keep going until the device says stop.", 90);
-    else if (st === 0x0d && !done) { done = true; setStage("Working it out…", "", 95); await finish(); }
+    else if (st === 0x0c) setStage("Breathing…", "Keep going until the device says stop.", 100);
+    else if (st === 0x0d && !done) { done = true; setStage("Working it out…", "", 100); await finish(); }
   } catch (e) { setStage("Something went wrong", e.message); }
 }
 
