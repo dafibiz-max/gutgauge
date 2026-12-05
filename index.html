@@ -2,17 +2,20 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Gut Gauge v1.7 (AIRE 2)</title>
+<title>Gut Gauge v1.8 (AIRE 2)</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { color-scheme:light; --bg:#f6f4ef; --card:#fff; --ink:#1f2328; --muted:#6b6f76; --line:#e2ded6; --accent:#2f6f5e; --warn:#a8551b; --bad:#b3261e;
     --onaccent:#fff; --soft:#e9e6df; --soft2:#f3f1ec; --track:#ece9e2; --next:#eef5f2; --field:#fff; --seg:#efece6; --segon:#1f2328; --segonink:#fff;
     --grid:#ece8e0; --grid2:#f3f0ea; --gridstrong:#e6e1d8; --refline:#b9b4aa; --mark:#2f6f5e; --tipbg:#1f2328; --tipink:#fff; --stepink:#2f6f5e; }
   @media (prefers-color-scheme: dark) {
-    :root { color-scheme:dark; --bg:#15181b; --card:#1f2327; --ink:#e8e6e1; --muted:#9aa0a6; --line:#33383d; --accent:#2b7663; --warn:#e0a070; --bad:#f08a80;
+    :root:not([data-theme=light]) { color-scheme:dark; --bg:#15181b; --card:#1f2327; --ink:#e8e6e1; --muted:#9aa0a6; --line:#33383d; --accent:#2b7663; --warn:#e0a070; --bad:#f08a80;
       --onaccent:#fff; --soft:#2c3136; --soft2:#262b30; --track:#2c3136; --next:#24342f; --field:#171a1d; --seg:#2c3136; --segon:#e8e6e1; --segonink:#15181b;
       --grid:#2c3136; --grid2:#262b30; --gridstrong:#3a4046; --refline:#6f747a; --mark:#62b7a0; --tipbg:#e8e6e1; --tipink:#15181b; --stepink:#62b7a0; }
   }
+  :root[data-theme=dark] { color-scheme:dark; --bg:#15181b; --card:#1f2327; --ink:#e8e6e1; --muted:#9aa0a6; --line:#33383d; --accent:#2b7663; --warn:#e0a070; --bad:#f08a80;
+      --onaccent:#fff; --soft:#2c3136; --soft2:#262b30; --track:#2c3136; --next:#24342f; --field:#171a1d; --seg:#2c3136; --segon:#e8e6e1; --segonink:#15181b;
+      --grid:#2c3136; --grid2:#262b30; --gridstrong:#3a4046; --refline:#6f747a; --mark:#62b7a0; --tipbg:#e8e6e1; --tipink:#15181b; --stepink:#62b7a0; }
   * { box-sizing: border-box; }
   body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
   main { max-width:640px; margin:0 auto; padding:28px 18px 60px; }
@@ -65,12 +68,16 @@
   .dot { display:inline-block; width:10px; height:10px; border-radius:50%; border:2px solid var(--mark); vertical-align:middle; }
   .dot.fill { background:var(--mark); } .dot.hollow { background:var(--card); }
   .dash { display:inline-block; width:18px; border-top:2px dashed var(--refline); vertical-align:middle; }
+  .head { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .themebtn { padding:6px 10px; font-size:16px; }
+  .linkbtn.pending { box-shadow: inset 0 0 0 2px var(--bad); }
+  .linkbtn.isset { opacity:.55; pointer-events:none; }
   [hidden] { display:none !important; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Gut Gauge <span class="small">v1.7</span></h1>
+  <div class="head"><h1>Gut Gauge <span class="small">v1.8</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
   <p class="sub">Your AIRE 2 reader. Numbers are close estimates for now.</p>
 
   <div class="card" id="demoCard" hidden style="border-color:var(--warn)">
@@ -277,7 +284,7 @@ const NUS = n => `6e4000${n}-b5a3-f393-e0a9-e50e24dcca9e`;
 const SVC = { ctrl:U('c000'), opts:U('d000'), sens:NUS('00'), batt:U('e000') };
 const CH = { cmd:U('c001'), state:U('c002'), optW:U('d001'), optR:U('d002'),
              base:NUS('07'), final:NUS('0a'), ens:NUS('09') };
-const VERSION = "Gut Gauge v1.7 (2026-12-05)";
+const VERSION = "Gut Gauge v1.8 (2026-12-05)";
 
 const $ = id => document.getElementById(id);
 let forceList = false;
@@ -380,12 +387,21 @@ function showResult() {
   $('saveMsg').textContent = ""; $('saveBtn').disabled = false; $('saveBtn').hidden = mode === 'sibo';
   $('resultCard').hidden = false;
   if (mode === 'sibo') { siboReading(); }
-  else { setTimer(60); }
+  else { everydayTimer(); }
 }
 
+// Everyday: a timer only for the 1 h and 2 h after-meal readings (none after the morning baseline or the 3 h reading)
+function everydayTimer() {
+  const bf = $('beforeFood').value;
+  if (/^yes/i.test(bf) || /3 h/.test(bf)) hideTimer(); else setTimer(60);
+}
+function hideTimer() { $('timerBtn').hidden = true; $('nextAt').textContent = ""; timerDue = null; }
+
 /* ===== Timer hand-off to the phone's Clock app ===== */
+let timerDue = null;
 function setTimer(mins, at) {
   const due = at || new Date(Date.now() + mins*60000);
+  timerDue = due; $('timerBtn').classList.remove('isset'); $('timerBtn').classList.add('pending');
   $('nextAt').textContent = "Next reading at " + timeStr(due);
   const secs = DEMO ? 60 : Math.max(60, Math.round((due - Date.now())/1000));
   $('timerBtn').textContent = "Set timer (" + Math.round(secs/60) + " min)";
@@ -468,9 +484,7 @@ function siboReading() {
   }
   saveSibo(); renderSibo();
   const next = nextDue();
-  if (next) setTimer(0, next); else if (sibo.inulinAt) { $('nextAt').textContent = ""; $('timerBtn').hidden = true; }
-  else setTimer(sibo.baseline.units >= 3.5 ? 15 : 30);
-  if (!sibo.inulinAt && sibo.baseline.units < 3.5) { $('timerBtn').hidden = true; $('nextAt').textContent = ""; }
+  if (sibo.inulinAt && next) setTimer(0, next); else hideTimer();   // no timer after the baseline; inulin button starts it
   save({ beforeFood: "SIBO test", notes: note });
 }
 
@@ -615,6 +629,18 @@ function drawTrends() {
   }).join('') || '<tr><td colspan="4" class="small">No readings</td></tr>';
 }
 new ResizeObserver(() => { if (mode === 'trends') drawTrends(); }).observe($('trendFig'));
+
+$('timerBtn').addEventListener('click', () => setTimeout(() => {
+  const b = $('timerBtn'); b.classList.remove('pending'); b.classList.add('isset');
+  b.textContent = "Timer set" + (timerDue ? " for " + timeStr(timerDue) : "");
+}, 300));
+$('beforeFood').addEventListener('change', () => { if (mode === 'everyday' && !$('timerBtn').classList.contains('isset')) everydayTimer(); });
+function themeIsDark() { const f = document.documentElement.dataset.theme; return f ? f === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
+function showThemeBtn() { $('themeBtn').textContent = themeIsDark() ? '☀️' : '🌙'; }
+try { const th = localStorage.getItem('ggTheme'); if (th) document.documentElement.dataset.theme = th; } catch {}
+showThemeBtn();
+$('themeBtn').onclick = () => { const th = themeIsDark() ? 'light' : 'dark'; document.documentElement.dataset.theme = th; try { localStorage.setItem('ggTheme', th); } catch {} showThemeBtn(); if (mode === 'trends') drawTrends(); };
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', showThemeBtn);
 
 $('connectBtn').onclick = connect;
 $('modeTrends').onclick = () => setMode('trends');
