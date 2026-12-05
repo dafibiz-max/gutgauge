@@ -532,7 +532,7 @@ function parseRow(r) {   // [Date, Time, Score, H2, CH4, Before food, Notes, Sou
   let h = +m[1] || 0; if (m[3] && /PM/i.test(m[3]) && h < 12) h += 12; if (m[3] && /AM/i.test(m[3]) && h === 12) h = 0;
   const num = v => (v === '' || v == null || isNaN(parseFloat(v))) ? null : parseFloat(v);
   return { t: new Date(y, mo - 1, d, h, +m[2] || 0), date: r[0], time: r[1], score: num(r[2]), h2: num(r[3]), ch4: num(r[4]),
-           before: r[5] || '', notes: r[6] || '', est: /gut gauge|marble/i.test(r[7] || '') };
+           before: r[5] || '', notes: r[6] || '', est: /gut gauge|marble page/i.test(r[7] || '') };
 }
 async function loadTrends(force) {
   if (trendRows && !force) { drawTrends(); return; }
@@ -553,7 +553,9 @@ const METRIC = { score: { label: "Score (out of 10)", ref: 4, refLabel: "4", min
 function drawTrends() {
   if (!trendRows) return;
   const M = METRIC[trendMetric], svg = $('trendSvg'), W = svg.clientWidth || 600, H = svg.clientHeight || 260;
-  const end = new Date(); const start = trendRange ? new Date(end - trendRange * 864e5) : (trendRows[0] ? new Date(trendRows[0].t - 36e5) : end);
+  const end = new Date(), rangeStart = trendRange ? new Date(end - trendRange * 864e5) : new Date(0);
+  const first = trendRows.find(r => r.t >= rangeStart);
+  const start = first ? new Date(Math.max(rangeStart, first.t - 2 * 36e5)) : rangeStart;   // start at the first reading, not an empty week
   const pts = trendRows.filter(r => r.t >= start && r[trendMetric] != null);
   $('trendTitle').textContent = M.label + (trendRange ? ` · last ${trendRange} days` : " · all readings");
   $('refLabel').textContent = M.refLabel; $('refLabel').previousElementSibling.hidden = $('refLabel').hidden = !M.ref;
@@ -562,11 +564,21 @@ function drawTrends() {
   const x = d => pad.l + (d - start) / (end - start || 1) * iw, y = v => pad.t + ih - v / top * ih;
   let g = '';
   for (let v = 0; v <= top; v += step) g += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}" stroke="#ece8e0"/><text x="${pad.l - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="#6b6f76">${v}</text>`;
-  const days = Math.max(1, Math.round((end - start) / 864e5)), every = Math.ceil(days / Math.max(2, Math.floor(iw / 70)));
+  const days = Math.max(1, Math.ceil((end - start) / 864e5)), every = Math.ceil(days / Math.max(2, Math.floor(iw / 70)));
   const d0 = new Date(start); d0.setHours(0, 0, 0, 0);
-  for (let d = new Date(d0), i = 0; d <= end; d.setDate(d.getDate() + 1), i++) {
-    if (d < start || i % every) continue;
-    g += `<text x="${x(d)}" y="${H - 6}" text-anchor="middle" font-size="11" fill="#6b6f76">${d.getMonth() + 1}/${d.getDate()}</text><line x1="${x(d)}" x2="${x(d)}" y1="${pad.t}" y2="${pad.t + ih}" stroke="#f3f0ea"/>`;
+  const tick = (d, lab, strong) => `<text x="${x(d)}" y="${H - 6}" text-anchor="middle" font-size="11" fill="${strong ? '#1f2328' : '#6b6f76'}">${lab}</text><line x1="${x(d)}" x2="${x(d)}" y1="${pad.t}" y2="${pad.t + ih}" stroke="${strong ? '#e6e1d8' : '#f3f0ea'}"/>`;
+  if ((end - start) <= 3 * 864e5) {            // short span: every 6 hours, dates at midnight
+    const hstep = (end - start) <= 864e5 ? 3 : 6;
+    for (let d = new Date(d0); d <= end; d.setHours(d.getHours() + hstep)) {
+      if (d < start) continue;
+      const h = d.getHours();
+      g += tick(d, h === 0 ? `${d.getMonth() + 1}/${d.getDate()}` : h === 12 ? 'noon' : (h % 12) + (h < 12 ? 'a' : 'p'), h === 0);
+    }
+  } else {
+    for (let d = new Date(d0), i = 0; d <= end; d.setDate(d.getDate() + 1), i++) {
+      if (d < start || i % every) continue;
+      g += tick(d, `${d.getMonth() + 1}/${d.getDate()}`, false);
+    }
   }
   if (M.ref && M.ref <= top) g += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(M.ref)}" y2="${y(M.ref)}" stroke="#b9b4aa" stroke-width="2" stroke-dasharray="5 4"/>`;
   let path = '', prevDay = '';
