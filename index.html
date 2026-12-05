@@ -2,68 +2,75 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Gut Gauge v1.6.1 (AIRE 2)</title>
+<title>Gut Gauge v1.7 (AIRE 2)</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-  :root { --bg:#f6f4ef; --card:#fff; --ink:#1f2328; --muted:#6b6f76; --line:#e2ded6; --accent:#2f6f5e; --warn:#a8551b; --bad:#b3261e; }
+  :root { color-scheme:light; --bg:#f6f4ef; --card:#fff; --ink:#1f2328; --muted:#6b6f76; --line:#e2ded6; --accent:#2f6f5e; --warn:#a8551b; --bad:#b3261e;
+    --onaccent:#fff; --soft:#e9e6df; --soft2:#f3f1ec; --track:#ece9e2; --next:#eef5f2; --field:#fff; --seg:#efece6; --segon:#1f2328; --segonink:#fff;
+    --grid:#ece8e0; --grid2:#f3f0ea; --gridstrong:#e6e1d8; --refline:#b9b4aa; --mark:#2f6f5e; --tipbg:#1f2328; --tipink:#fff; --stepink:#2f6f5e; }
+  @media (prefers-color-scheme: dark) {
+    :root { color-scheme:dark; --bg:#15181b; --card:#1f2327; --ink:#e8e6e1; --muted:#9aa0a6; --line:#33383d; --accent:#2b7663; --warn:#e0a070; --bad:#f08a80;
+      --onaccent:#fff; --soft:#2c3136; --soft2:#262b30; --track:#2c3136; --next:#24342f; --field:#171a1d; --seg:#2c3136; --segon:#e8e6e1; --segonink:#15181b;
+      --grid:#2c3136; --grid2:#262b30; --gridstrong:#3a4046; --refline:#6f747a; --mark:#62b7a0; --tipbg:#e8e6e1; --tipink:#15181b; --stepink:#62b7a0; }
+  }
   * { box-sizing: border-box; }
   body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
   main { max-width:640px; margin:0 auto; padding:28px 18px 60px; }
   h1 { font-size:22px; margin:0 0 4px; }
   .sub { color:var(--muted); font-size:14px; margin:0 0 20px; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; margin-bottom:16px; }
-  button { font:inherit; font-weight:600; border:0; border-radius:8px; padding:10px 16px; background:var(--accent); color:#fff; cursor:pointer; }
-  button.secondary { background:#e9e6df; color:var(--ink); }
+  button { font:inherit; font-weight:600; border:0; border-radius:8px; padding:10px 16px; background:var(--accent); color:var(--onaccent); cursor:pointer; }
+  button.secondary { background:var(--soft); color:var(--ink); }
   button:disabled { opacity:.45; cursor:default; }
   .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
   #stage { font-size:20px; font-weight:600; margin:14px 0 4px; }
   #stageHint { color:var(--muted); font-size:14px; min-height:20px; }
-  .bar { height:8px; background:#ece9e2; border-radius:4px; overflow:hidden; margin-top:12px; }
+  .bar { height:8px; background:var(--track); border-radius:4px; overflow:hidden; margin-top:12px; }
   .bar > div { height:100%; width:0; background:var(--accent); transition:width .4s; }
   .big { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:6px 0 12px; }
-  .big div { background:#f3f1ec; border-radius:10px; padding:12px; text-align:center; }
+  .big div { background:var(--soft2); border-radius:10px; padding:12px; text-align:center; }
   .big b { display:block; font-size:28px; }
   .big span { color:var(--muted); font-size:13px; }
   label { font-size:14px; color:var(--muted); display:block; margin:10px 0 4px; }
-  select, input[type=text] { font:inherit; width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  select, input[type=text] { font:inherit; width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--field); color:var(--ink); }
   .msg { font-size:14px; margin-top:10px; }
   .ok { color:var(--accent); } .warn { color:var(--warn); } .err { color:var(--bad); }
   .small { font-size:13px; color:var(--muted); }
   .tabs { display:flex; gap:6px; margin:0 0 16px; }
-  .tabs button { background:#e9e6df; color:var(--ink); flex:1; }
-  .tabs button.on { background:var(--accent); color:#fff; }
+  .tabs button { background:var(--soft); color:var(--ink); flex:1; }
+  .tabs button.on { background:var(--accent); color:var(--onaccent); }
   table { width:100%; border-collapse:collapse; font-size:14px; margin-top:10px; }
   th, td { text-align:left; padding:6px 4px; border-bottom:1px solid var(--line); }
   td.n, th.n { text-align:right; }
   .verdict { font-size:18px; font-weight:700; margin:10px 0 4px; }
   ul.prep { margin:6px 0 0; padding-left:20px; font-size:14px; }
-  .tbtn { text-decoration:none; font-weight:600; border-radius:8px; padding:10px 16px; background:#e9e6df; color:var(--ink); }
+  .tbtn { text-decoration:none; font-weight:600; border-radius:8px; padding:10px 16px; background:var(--soft); color:var(--ink); }
   .wide { display:block; width:100%; padding:14px 16px; font-size:17px; margin-top:10px; text-align:center; }
-  .linkbtn { text-decoration:none; font-weight:600; border-radius:8px; background:#e9e6df; color:var(--ink); margin-top:12px; }
-  .next { background:#eef5f2; border-radius:10px; padding:14px; margin-bottom:6px; }
-  .step { font-size:13px; font-weight:700; color:var(--accent); margin-bottom:4px; }
+  .linkbtn { text-decoration:none; font-weight:600; border-radius:8px; background:var(--soft); color:var(--ink); margin-top:12px; }
+  .next { background:var(--next); border-radius:10px; padding:14px; margin-bottom:6px; }
+  .step { font-size:13px; font-weight:700; color:var(--stepink); margin-bottom:4px; }
   .nexttext { font-size:19px; font-weight:600; line-height:1.3; }
   .help { margin:10px 0 0; text-align:center; }
   .center { text-align:center; margin-top:6px; }
   details.fold summary { cursor:pointer; font-weight:600; }
   details.card.fold { padding:14px 18px; }
   .seg { display:flex; gap:4px; margin-bottom:8px; }
-  .seg button { flex:1; background:#efece6; color:var(--ink); padding:8px 6px; font-size:14px; }
-  .seg button.on { background:var(--ink); color:#fff; }
+  .seg button { flex:1; background:var(--seg); color:var(--ink); padding:8px 6px; font-size:14px; }
+  .seg button.on { background:var(--segon); color:var(--segonink); }
   .ttitle { font-weight:700; margin:10px 0 2px; }
   .fig { position:relative; height:260px; }
   .fig svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
-  .tip { position:absolute; background:var(--ink); color:#fff; font-size:13px; padding:6px 8px; border-radius:6px; pointer-events:none; white-space:nowrap; transform:translate(-50%,-110%); }
+  .tip { position:absolute; background:var(--tipbg); color:var(--tipink); font-size:13px; padding:6px 8px; border-radius:6px; pointer-events:none; white-space:nowrap; transform:translate(-50%,-110%); }
   .keyline { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; margin-top:6px; }
-  .dot { display:inline-block; width:10px; height:10px; border-radius:50%; border:2px solid var(--accent); vertical-align:middle; }
-  .dot.fill { background:var(--accent); } .dot.hollow { background:#fff; }
-  .dash { display:inline-block; width:18px; border-top:2px dashed #b9b4aa; vertical-align:middle; }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:50%; border:2px solid var(--mark); vertical-align:middle; }
+  .dot.fill { background:var(--mark); } .dot.hollow { background:var(--card); }
+  .dash { display:inline-block; width:18px; border-top:2px dashed var(--refline); vertical-align:middle; }
   [hidden] { display:none !important; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Gut Gauge <span class="small">v1.6.1</span></h1>
+  <h1>Gut Gauge <span class="small">v1.7</span></h1>
   <p class="sub">Your AIRE 2 reader. Numbers are close estimates for now.</p>
 
   <div class="card" id="demoCard" hidden style="border-color:var(--warn)">
@@ -270,7 +277,7 @@ const NUS = n => `6e4000${n}-b5a3-f393-e0a9-e50e24dcca9e`;
 const SVC = { ctrl:U('c000'), opts:U('d000'), sens:NUS('00'), batt:U('e000') };
 const CH = { cmd:U('c001'), state:U('c002'), optW:U('d001'), optR:U('d002'),
              base:NUS('07'), final:NUS('0a'), ens:NUS('09') };
-const VERSION = "Gut Gauge v1.6.1 (2026-12-05)";
+const VERSION = "Gut Gauge v1.7 (2026-12-05)";
 
 const $ = id => document.getElementById(id);
 let forceList = false;
@@ -563,10 +570,10 @@ function drawTrends() {
   const ymax = Math.max(M.min, ...pts.map(p => p[trendMetric])) , step = ymax <= 10 ? 2 : ymax <= 50 ? 10 : 20, top = Math.ceil(ymax / step) * step;
   const x = d => pad.l + (d - start) / (end - start || 1) * iw, y = v => pad.t + ih - v / top * ih;
   let g = '';
-  for (let v = 0; v <= top; v += step) g += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}" stroke="#ece8e0"/><text x="${pad.l - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="#6b6f76">${v}</text>`;
+  for (let v = 0; v <= top; v += step) g += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}" style="stroke:var(--grid)"/><text x="${pad.l - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" style="fill:var(--muted)">${v}</text>`;
   const days = Math.max(1, Math.ceil((end - start) / 864e5)), every = Math.ceil(days / Math.max(2, Math.floor(iw / 70)));
   const d0 = new Date(start); d0.setHours(0, 0, 0, 0);
-  const tick = (d, lab, strong) => `<text x="${x(d)}" y="${H - 6}" text-anchor="middle" font-size="11" fill="${strong ? '#1f2328' : '#6b6f76'}">${lab}</text><line x1="${x(d)}" x2="${x(d)}" y1="${pad.t}" y2="${pad.t + ih}" stroke="${strong ? '#e6e1d8' : '#f3f0ea'}"/>`;
+  const tick = (d, lab, strong) => `<text x="${x(d)}" y="${H - 6}" text-anchor="middle" font-size="11" style="fill:${strong ? 'var(--ink)' : 'var(--muted)'}">${lab}</text><line x1="${x(d)}" x2="${x(d)}" y1="${pad.t}" y2="${pad.t + ih}" style="stroke:${strong ? 'var(--gridstrong)' : 'var(--grid2)'}"/>`;
   if ((end - start) <= 3 * 864e5) {            // short span: every 6 hours, dates at midnight
     const hstep = (end - start) <= 864e5 ? 3 : 6;
     for (let d = new Date(d0); d <= end; d.setHours(d.getHours() + hstep)) {
@@ -580,15 +587,15 @@ function drawTrends() {
       g += tick(d, `${d.getMonth() + 1}/${d.getDate()}`, false);
     }
   }
-  if (M.ref && M.ref <= top) g += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(M.ref)}" y2="${y(M.ref)}" stroke="#b9b4aa" stroke-width="2" stroke-dasharray="5 4"/>`;
+  if (M.ref && M.ref <= top) g += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(M.ref)}" y2="${y(M.ref)}" style="stroke:var(--refline)" stroke-width="2" stroke-dasharray="5 4"/>`;
   let path = '', prevDay = '';
   pts.forEach(p => { path += (p.date === prevDay ? 'L' : 'M') + x(p.t).toFixed(1) + ',' + y(p[trendMetric]).toFixed(1); prevDay = p.date; });
-  g += `<path d="${path}" fill="none" stroke="#2f6f5e" stroke-opacity=".45" stroke-width="2"/>`;
+  g += `<path d="${path}" fill="none" style="stroke:var(--mark)" stroke-opacity=".45" stroke-width="2"/>`;
   pts.forEach((p, i) => {
     const cx = x(p.t), cy = y(p[trendMetric]);
-    g += `<circle cx="${cx}" cy="${cy}" r="5" fill="${p.est ? '#fff' : '#2f6f5e'}" stroke="#2f6f5e" stroke-width="2"/><circle class="hit" data-i="${i}" cx="${cx}" cy="${cy}" r="14" fill="transparent" style="cursor:pointer"/>`;
+    g += `<circle cx="${cx}" cy="${cy}" r="5" style="fill:${p.est ? 'var(--card)' : 'var(--mark)'};stroke:var(--mark)" stroke-width="2"/><circle class="hit" data-i="${i}" cx="${cx}" cy="${cy}" r="14" fill="transparent" style="cursor:pointer"/>`;
   });
-  if (!pts.length) g += `<text x="${pad.l + iw / 2}" y="${pad.t + ih / 2}" text-anchor="middle" font-size="14" fill="#6b6f76">No readings in this range</text>`;
+  if (!pts.length) g += `<text x="${pad.l + iw / 2}" y="${pad.t + ih / 2}" text-anchor="middle" font-size="14" style="fill:var(--muted)">No readings in this range</text>`;
   svg.innerHTML = g;
   const tip = $('tip');
   svg.querySelectorAll('.hit').forEach(c => {
