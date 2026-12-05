@@ -1,0 +1,106 @@
+name: Build AIRE timer app
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/build-timer.yml
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Write app source
+        run: |
+          mkdir -p app/src/com/dafibiz/airetimer
+          cat > app/AndroidManifest.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+              package="com.dafibiz.airetimer">
+            <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+            <application android:label="AIRE timer" android:allowBackup="false">
+              <activity android:name=".TimerActivity"
+                  android:exported="true"
+                  android:theme="@android:style/Theme.Translucent.NoTitleBar"
+                  android:excludeFromRecents="true"
+                  android:noHistory="true">
+                <intent-filter>
+                  <action android:name="android.intent.action.VIEW" />
+                  <category android:name="android.intent.category.DEFAULT" />
+                  <category android:name="android.intent.category.BROWSABLE" />
+                  <data android:scheme="airetimer" />
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+          cat > app/src/com/dafibiz/airetimer/TimerActivity.java <<'EOF'
+          package com.dafibiz.airetimer;
+
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Bundle;
+          import android.provider.AlarmClock;
+          import android.widget.Toast;
+
+          // Opened by the marble page as airetimer://set?m=60&label=AIRE%20reading
+          // Sets a Clock timer for that many minutes, then closes.
+          public class TimerActivity extends Activity {
+            @Override
+            protected void onCreate(Bundle state) {
+              super.onCreate(state);
+              int mins = 60;
+              String label = "AIRE reading";
+              Uri u = getIntent().getData();
+              if (u != null) {
+                try { String m = u.getQueryParameter("m"); if (m != null) mins = Integer.parseInt(m); } catch (Exception e) { }
+                String l = u.getQueryParameter("label");
+                if (l != null && l.length() > 0) label = l;
+              }
+              mins = Math.max(1, Math.min(mins, 1440));
+              Intent t = new Intent(AlarmClock.ACTION_SET_TIMER)
+                  .putExtra(AlarmClock.EXTRA_LENGTH, mins * 60)
+                  .putExtra(AlarmClock.EXTRA_MESSAGE, label)
+                  .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                  .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+              try {
+                startActivity(t);
+              } catch (Exception e) {
+                Toast.makeText(this, "Couldn't set the timer", Toast.LENGTH_LONG).show();
+              }
+              finish();
+            }
+          }
+          EOF
+
+      - name: Build and sign APK
+        run: |
+          set -e
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          JAR="$ANDROID_HOME/platforms/$(ls "$ANDROID_HOME/platforms" | sort -V | tail -1)/android.jar"
+          echo "build-tools: $BT"; echo "android.jar: $JAR"
+          cd app
+          "$BT/aapt2" link --manifest AndroidManifest.xml -I "$JAR" -o base.apk \
+            --min-sdk-version 26 --target-sdk-version 34 --version-code 1 --version-name 1.0
+          mkdir -p classes dex
+          javac --release 11 -classpath "$JAR" -d classes src/com/dafibiz/airetimer/TimerActivity.java
+          "$BT/d8" --release --lib "$JAR" --min-api 26 --output dex $(find classes -name '*.class')
+          (cd dex && zip -q ../base.apk classes.dex)
+          "$BT/zipalign" -f 4 base.apk aligned.apk
+          keytool -genkeypair -keystore key.jks -storepass android -keypass android -alias aire \
+            -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=AIRE timer"
+          "$BT/apksigner" sign --ks key.jks --ks-pass pass:android --key-pass pass:android \
+            --out ../aire-timer.apk aligned.apk
+          "$BT/apksigner" verify ../aire-timer.apk && ls -la ../aire-timer.apk
+
+      - name: Publish download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete timer-v1 -y --cleanup-tag -R "$GITHUB_REPOSITORY" || true
+          gh release create timer-v1 aire-timer.apk -R "$GITHUB_REPOSITORY" \
+            --title "AIRE timer app" --notes "Sets a Clock timer when the marble page asks."
