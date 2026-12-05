@@ -200,6 +200,7 @@ async function write(ch, bytes) { await ch.writeValueWithResponse(new Uint8Array
 
 async function connect() {
   if (!navigator.bluetooth) { setStage("This browser can't use Bluetooth", "Open this page in Chrome on the Mac."); return; }
+  try { if (navigator.bluetooth.getAvailability && !(await navigator.bluetooth.getAvailability())) { setStage("Turn on Bluetooth", "", 0); return; } } catch {}
   done = false; baseSnap = null; ensBase = null; lastState = -1; result = null;
   $('resultCard').hidden = true; $('saveMsg').textContent = "";
   try {
@@ -238,7 +239,8 @@ async function connect() {
     $('connectBtn').disabled = true; $('stopBtn').hidden = false;
     setStage("Warming up", "About 1½ minutes.", 5);
   } catch (e) {
-    if (e.name === 'NotFoundError') setStage("Not connected", "No device picked.");
+    if (/adapter|bluetooth.*(off|not available|unavailable)/i.test(e.message || '')) setStage("Turn on Bluetooth", "", 0);
+    else if (e.name === 'NotFoundError') setStage("Not connected", "No device picked.");
     else setStage("Couldn't connect", e.message);
     cleanup();
   }
