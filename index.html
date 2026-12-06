@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Gut Gauge v1.8 (AIRE 2)</title>
+<title>Gut Gauge v1.8.1 (AIRE 2)</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { color-scheme:light; --bg:#f6f4ef; --card:#fff; --ink:#1f2328; --muted:#6b6f76; --line:#e2ded6; --accent:#2f6f5e; --warn:#a8551b; --bad:#b3261e;
@@ -73,11 +73,12 @@
   .linkbtn.pending { box-shadow: inset 0 0 0 2px var(--bad); }
   .linkbtn.isset { opacity:.55; pointer-events:none; }
   [hidden] { display:none !important; }
+body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !important; }
 </style>
 </head>
 <body>
 <main>
-  <div class="head"><h1>Gut Gauge <span class="small">v1.8</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
+  <div class="head"><h1>Gut Gauge <span class="small">v1.8.1</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
   <p class="sub">Your AIRE 2 reader. Numbers are close estimates for now.</p>
 
   <div class="card" id="demoCard" hidden style="border-color:var(--warn)">
@@ -103,7 +104,7 @@
     </div>
     <button id="connectBtn" class="wide">Connect &amp; blow</button>
     <button id="stopBtn" class="secondary wide" hidden>Stop</button>
-    <p class="small help">Close FoodMarble's app. Then press the AIRE 2 button.</p>
+    <p class="small help" id="connHelp">Close FoodMarble's app. Then press the AIRE 2 button.</p>
     <div id="stage">Ready</div>
     <div id="stageHint"></div>
     <div class="bar"><div id="barFill"></div></div>
@@ -284,7 +285,7 @@ const NUS = n => `6e4000${n}-b5a3-f393-e0a9-e50e24dcca9e`;
 const SVC = { ctrl:U('c000'), opts:U('d000'), sens:NUS('00'), batt:U('e000') };
 const CH = { cmd:U('c001'), state:U('c002'), optW:U('d001'), optR:U('d002'),
              base:NUS('07'), final:NUS('0a'), ens:NUS('09') };
-const VERSION = "Gut Gauge v1.8 (2026-12-05)";
+const VERSION = "Gut Gauge v1.8.1 (2026-12-05)";
 
 const $ = id => document.getElementById(id);
 let forceList = false;
@@ -298,6 +299,7 @@ function setStage(text, hint = "", pct = null) {
 async function write(ch, bytes) { await ch.writeValueWithResponse(new Uint8Array(bytes)); }
 
 async function connect() {
+  if (DEMO) return;
   if (!navigator.bluetooth) { setStage("This browser can't use Bluetooth", "Open this page in Chrome on the Mac."); return; }
   try { if (navigator.bluetooth.getAvailability && !(await navigator.bluetooth.getAvailability())) { setStage("Turn on Bluetooth", "", 0); return; } } catch {}
   done = false; baseSnap = null; ensBase = null; lastState = -1; result = null;
@@ -655,7 +657,7 @@ function fakeReading(high) {
   rawRecord = { time: new Date().toISOString(), page: VERSION + " practice", result };
   setStage("Done (practice)", "", 100); showResult();
 }
-if (DEMO) { $('demoCard').hidden = false; $('demoLow').onclick = () => fakeReading(false); $('demoHigh').onclick = () => fakeReading(true); }
+if (DEMO) { document.body.classList.add('demo'); $('demoCard').hidden = false; $('demoLow').onclick = () => fakeReading(false); $('demoHigh').onclick = () => fakeReading(true); }
 $('modeSibo').onclick = () => setMode('sibo');
 $('inulinBtn').onclick = () => { sibo.inulinAt = Date.now(); saveSibo(); renderSibo(); setTimer(30); $('resultCard').hidden = true; setStage("Ready", "", 0); };
 $('siboEndBtn').onclick = () => { if (sibo && !sibo.done) { sibo.done = true; saveSibo(); } sibo = null; try { localStorage.removeItem(SIBO_KEY); } catch {} renderSibo(); $('resultCard').hidden = true; $('timerBtn').hidden = true; setStage("Ready", "", 0); };
