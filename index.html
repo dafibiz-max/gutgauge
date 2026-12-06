@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Gut Gauge v1.14 (AIRE 2)</title>
+<title>Gut Gauge v1.15 (AIRE 2)</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { color-scheme:light; --bg:#f6f4ef; --card:#fff; --ink:#1f2328; --muted:#6b6f76; --line:#e2ded6; --accent:#2f6f5e; --warn:#a8551b; --bad:#b3261e;
@@ -78,7 +78,7 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
 </head>
 <body>
 <main>
-  <div class="head"><h1>Gut Gauge <span class="small">v1.14</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
+  <div class="head"><h1>Gut Gauge <span class="small">v1.15</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
   <p class="sub">Your AIRE 2 reader. Numbers are close estimates for now.</p>
 
   <div class="card" id="demoCard" hidden style="border-color:var(--warn)">
@@ -174,11 +174,6 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
   </details>
 
   <button id="siboEndBtn" class="secondary wide" hidden>End this test</button>
-
-  <details class="fold small" style="margin-top:18px">
-    <summary>How close are the numbers?</summary>
-    <p id="mathCheck"></p>
-  </details>
 </main>
 
 <script id="gauge-math">
@@ -288,7 +283,7 @@ const NUS = n => `6e4000${n}-b5a3-f393-e0a9-e50e24dcca9e`;
 const SVC = { ctrl:U('c000'), opts:U('d000'), sens:NUS('00'), batt:U('e000') };
 const CH = { cmd:U('c001'), state:U('c002'), optW:U('d001'), optR:U('d002'),
              base:NUS('07'), final:NUS('0a'), ens:NUS('09') };
-const VERSION = "Gut Gauge v1.14 (2026-12-05)";
+const VERSION = "Gut Gauge v1.15 (2026-12-06)";
 
 const $ = id => document.getElementById(id);
 let forceList = false;
@@ -396,6 +391,7 @@ function showResult() {
   } catch {}
   $('beforeFood').selectedIndex = bi;
   $('meal').selectedIndex = mi; showMeal();
+  savedBody = null; $('saveBtn').textContent = "Save to sheet";
   $('saveMsg').textContent = ""; $('saveBtn').disabled = false; $('saveBtn').hidden = mode === 'sibo';
   $('resultCard').hidden = false;
   if (mode === 'sibo') { siboReading(); }
@@ -405,8 +401,11 @@ function showResult() {
 // Everyday: a timer only for the 1 h and 2 h after-meal readings (none after the morning baseline or the 3 h reading)
 function everydayTimer() {
   const bf = $('beforeFood').value;
-  if (/^yes/i.test(bf) || /3 h/.test(bf)) hideTimer(); else setTimer(60);
+  if (/^yes/i.test(bf)) eatTimer(); else if (/3 h/.test(bf)) hideTimer(); else setTimer(60);
 }
+// After the morning baseline: the 1 h timer starts when Dan taps it (when he finishes eating)
+let timerFromTap = false;
+function eatTimer() { setTimer(60); timerFromTap = true; $('timerBtn').textContent = "Done eating – start 1 h timer"; $('nextAt').textContent = ""; }
 function showMeal() { const y = /^yes/i.test($('beforeFood').value); $('meal').hidden = y; $('mealLbl').hidden = y; }
 function hideTimer() { $('timerBtn').hidden = true; $('nextAt').textContent = ""; timerDue = null; }
 
@@ -414,7 +413,7 @@ function hideTimer() { $('timerBtn').hidden = true; $('nextAt').textContent = ""
 let timerDue = null;
 function setTimer(mins, at) {
   const due = at || new Date(Date.now() + mins*60000);
-  timerDue = due; $('timerBtn').classList.remove('isset'); $('timerBtn').classList.add('pending');
+  timerFromTap = false; timerDue = due; $('timerBtn').classList.remove('isset'); $('timerBtn').classList.add('pending');
   $('nextAt').textContent = "Next reading at " + timeStr(due);
   const secs = DEMO ? 60 : Math.max(60, Math.round((due - Date.now())/1000));
   $('timerBtn').textContent = "Set timer (" + Math.round(secs/60) + " min)";
@@ -514,7 +513,11 @@ function dateStr(d) { return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.
 function timeStr(d) { let h = d.getHours(), ap = h < 12 ? 'AM' : 'PM'; h = h % 12 || 12; return `${h}:${pad(d.getMinutes())} ${ap}`; }
 const r1 = v => Math.round(v*10)/10;
 
-let pendingOver = null;
+let pendingOver = null, savedBody = null;
+function markChanged() {   // after a save, changing a field offers "Save changes" (overwrites that row)
+  if (!savedBody || mode === 'sibo') return;
+  $('saveBtn').disabled = false; $('saveBtn').textContent = "Save changes"; $('saveMsg').textContent = "";
+}
 async function save(over) {
   over = (over && over.beforeFood) ? over : null;
   if (over) pendingOver = over; else if (mode === 'sibo') over = pendingOver;
@@ -535,11 +538,17 @@ async function save(over) {
     const body = { token: getCode(), raw: rawRecord, reading: {
       date: dateStr(d), time: timeStr(d), score: result.score, h2: r1(result.h2), ch4: r1(result.ch4),
       beforeFood: bf, notes: nt, source: "Gut Gauge (estimate)" } };
+    const upd = !!savedBody && !over;
+    if (upd) { body.update = true; delete body.raw; }
+    if (upd) {   // first save still waiting on the phone? change it there instead
+      const q = getQ(), i = q.map(b => b.reading.date + b.reading.time).lastIndexOf(body.reading.date + body.reading.time);
+      if (i >= 0) { q[i].reading = body.reading; setQ(q); savedBody = q[i]; $('saveBtn').textContent = "Save to sheet"; $('saveMsg').className = "msg warn"; $('saveMsg').textContent = "Changed. Waiting on this phone; goes to the sheet when you're back online."; flushQ(); return; }
+    }
     let out;
     if (getQ().length) out = { queued: true };            // older readings still waiting: keep them in order
     else { try { out = await send(body); } catch (netErr) { out = { queued: true }; } }
     if (out.queued) {
-      const q = getQ(); q.push(body); setQ(q); showQ();
+      const q = getQ(); q.push(body); setQ(q); showQ(); if (!over) savedBody = body; $('saveBtn').textContent = "Save to sheet";
       if (!over) { try { localStorage.setItem('ggLast', JSON.stringify({ t: Date.now(), bf: $('beforeFood').selectedIndex, meal: $('meal').selectedIndex })); } catch {} }
       $('saveMsg').className = "msg warn"; $('saveMsg').textContent = "No internet: kept on this phone. It goes to the sheet when you're back online.";
       flushQ(); return;
@@ -548,7 +557,8 @@ async function save(over) {
     $('codeRow').hidden = true;
     trendRows = null;
     if (!over) { try { localStorage.setItem('ggLast', JSON.stringify({ t: Date.now(), bf: $('beforeFood').selectedIndex, meal: $('meal').selectedIndex })); } catch {} }
-    $('saveMsg').className = "msg ok"; $('saveMsg').textContent = "Saved to the AIRE readings sheet.";
+    if (!over) savedBody = body; $('saveBtn').textContent = "Save to sheet";
+    $('saveMsg').className = "msg ok"; $('saveMsg').textContent = upd ? "Changes saved to the sheet." : "Saved to the AIRE readings sheet.";
   } catch (e) {
     $('saveMsg').className = "msg err"; $('saveMsg').textContent = "Not saved: " + e.message + ". Try again.";
     $('saveBtn').disabled = false; $('saveBtn').hidden = false;
@@ -583,18 +593,6 @@ async function flushQ() {
 window.addEventListener('online', flushQ);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) flushQ(); });
 setInterval(() => { if (getQ().length) flushQ(); }, 60000);
-
-/* ===== Math check against FoodMarble's two saved tests ===== */
-function mathCheck() {
-  const tests = [
-    { name:"12/4 10:05 PM", app:[8.8,43.7,14.4], base:{ch4:493,temp:22.611025,hum:86.217804}, final:{ch4:892}, ens:[0x78e5,0x8f8f,0x9c69,0x7c9c,0x78fc,0x8f33,0x9bc5,0x65f9] },
-    { name:"12/5 8:48 AM", app:[1.8,7.6,0.0], base:{ch4:375,temp:15.65497,hum:64.600815}, final:{ch4:572}, ens:[0xb1f0,0x9548,0xa393,0x80ed,0xb145,0x94f5,0xa33a,0x7a01] }
-  ];
-  return tests.map(t => {
-    const r = compute(t.base, t.final, { raw:t.ens, baseD:ensR(t.ens[3]), finalD:ensR(t.ens[7]) });
-    return `${t.name}: score ${r.score.toFixed(1)} / H₂ ${r.h2.toFixed(1)} / CH₄ ${r.ch4.toFixed(1)} (FoodMarble ${t.app[0]} / ${t.app[1]} / ${t.app[2]})`;
-  });
-}
 
 /* ===== Trends (reads the Readings tab back from the sheet) ===== */
 let trendRows = null, trendRange = 7, trendMetric = 'du';
@@ -683,10 +681,16 @@ function drawTrends() {
 new ResizeObserver(() => { if (mode === 'trends') drawTrends(); }).observe($('trendFig'));
 
 $('timerBtn').addEventListener('click', () => setTimeout(() => {
+  if (timerFromTap) {   // counts from now; next reading defaults to "1 h after"
+    timerDue = new Date(Date.now() + (DEMO ? 60e3 : 60 * 60e3));
+    if (!DEMO) { try { localStorage.setItem('ggLast', JSON.stringify({ t: Date.now(), bf: 0, meal: $('meal').selectedIndex })); } catch {} }
+  }
   const b = $('timerBtn'); b.classList.remove('pending'); b.classList.add('isset');
   b.textContent = "Timer set" + (timerDue ? " for " + timeStr(timerDue) : "");
 }, 300));
-$('beforeFood').addEventListener('change', () => { showMeal(); if (mode === 'everyday' && !$('timerBtn').classList.contains('isset')) everydayTimer(); });
+$('meal').addEventListener('change', markChanged);
+$('notes').addEventListener('input', markChanged);
+$('beforeFood').addEventListener('change', () => { markChanged(); showMeal(); if (mode === 'everyday' && !$('timerBtn').classList.contains('isset')) everydayTimer(); });
 function themeIsDark() { const f = document.documentElement.dataset.theme; return f ? f === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
 function showThemeBtn() { $('themeBtn').textContent = themeIsDark() ? '☀️' : '🌙'; }
 try { const th = localStorage.getItem('ggTheme'); if (th) document.documentElement.dataset.theme = th; } catch {}
@@ -714,7 +718,6 @@ $('siboEndBtn').onclick = () => { if (sibo && !sibo.done) { sibo.done = true; sa
 try { if (localStorage.getItem('marbleMode') === 'sibo') setMode('sibo'); } catch {}
 $('stopBtn').onclick = stop;
 $('saveBtn').onclick = () => save();
-$('mathCheck').innerHTML = "Math check — " + mathCheck().join("<br>");
 showQ(); flushQ();
 if ('serviceWorker' in navigator && location.protocol === 'https:') { try { navigator.serviceWorker.register('sw.js'); } catch {} }   // lets the page open with no internet
 </script>
