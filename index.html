@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Gut Gauge v1.11 (AIRE 2)</title>
+<title>Gut Gauge v1.12 (AIRE 2)</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { color-scheme:light; --bg:#f6f4ef; --card:#fff; --ink:#1f2328; --muted:#6b6f76; --line:#e2ded6; --accent:#2f6f5e; --warn:#a8551b; --bad:#b3261e;
@@ -78,7 +78,7 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
 </head>
 <body>
 <main>
-  <div class="head"><h1>Gut Gauge <span class="small">v1.11</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
+  <div class="head"><h1>Gut Gauge <span class="small">v1.12</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
   <p class="sub">Your AIRE 2 reader. Numbers are close estimates for now.</p>
 
   <div class="card" id="demoCard" hidden style="border-color:var(--warn)">
@@ -146,7 +146,7 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
       <button data-r="7" class="on">7 days</button><button data-r="30">30 days</button><button data-r="0">All</button>
     </div>
     <div class="seg" id="metricSeg">
-      <button data-m="score" class="on">Score</button><button data-m="h2">Hydrogen</button><button data-m="ch4">Methane</button>
+      <button data-m="du" class="on">Davis units</button><button data-m="h2">Hydrogen</button><button data-m="ch4">Methane</button>
     </div>
     <div id="trendTitle" class="ttitle"></div>
     <div class="fig" id="trendFig"><svg id="trendSvg" role="img" aria-label="Readings over time"></svg><div id="tip" class="tip" hidden></div></div>
@@ -159,7 +159,7 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
     </div>
     <details class="fold" style="margin-top:12px" open>
       <summary>Daily summary</summary>
-      <table id="dayTable"><thead><tr><th>Day</th><th class="n">Readings</th><th class="n">Morning</th><th class="n">Highest</th></tr></thead><tbody></tbody></table>
+      <table id="dayTable"><thead><tr><th>Day</th><th class="n">Readings</th><th class="n">Morning (Davis)</th><th class="n">Highest (Davis)</th></tr></thead><tbody></tbody></table>
     </details>
   </section>
 
@@ -287,7 +287,7 @@ const NUS = n => `6e4000${n}-b5a3-f393-e0a9-e50e24dcca9e`;
 const SVC = { ctrl:U('c000'), opts:U('d000'), sens:NUS('00'), batt:U('e000') };
 const CH = { cmd:U('c001'), state:U('c002'), optW:U('d001'), optR:U('d002'),
              base:NUS('07'), final:NUS('0a'), ens:NUS('09') };
-const VERSION = "Gut Gauge v1.11 (2026-12-05)";
+const VERSION = "Gut Gauge v1.12 (2026-12-05)";
 
 const $ = id => document.getElementById(id);
 let forceList = false;
@@ -554,14 +554,14 @@ function mathCheck() {
 }
 
 /* ===== Trends (reads the Readings tab back from the sheet) ===== */
-let trendRows = null, trendRange = 7, trendMetric = 'score';
+let trendRows = null, trendRange = 7, trendMetric = 'du';
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function parseRow(r) {   // [Date, Time, Score, H2, CH4, Before food, Notes, Source]
   const [y, mo, d] = r[0].split('-').map(Number);
   const m = /(\d+):(\d+)\s*([AP]M)/i.exec(r[1] || '') || [];
   let h = +m[1] || 0; if (m[3] && /PM/i.test(m[3]) && h < 12) h += 12; if (m[3] && /AM/i.test(m[3]) && h === 12) h = 0;
   const num = v => (v === '' || v == null || isNaN(parseFloat(v))) ? null : parseFloat(v);
-  return { t: new Date(y, mo - 1, d, h, +m[2] || 0), date: r[0], time: r[1], score: num(r[2]), h2: num(r[3]), ch4: num(r[4]),
+  return { t: new Date(y, mo - 1, d, h, +m[2] || 0), date: r[0], time: r[1], score: num(r[2]), h2: num(r[3]), ch4: num(r[4]), du: num(r[3]) == null ? null : num(r[3]) / 5,
            before: r[5] || '', notes: r[6] || '', est: /gut gauge|marble page/i.test(r[7] || '') };
 }
 async function loadTrends(force) {
@@ -577,9 +577,9 @@ async function loadTrends(force) {
     $('trendMsg').textContent = ""; $('trendCodeRow').hidden = true; drawTrends();
   } catch (e) { $('trendMsg').className = "msg err"; $('trendMsg').textContent = "Couldn't load readings: " + e.message + (/code/.test(e.message) ? "" : ". The sheet's script may need the Trends update."); }
 }
-const METRIC = { score: { label: "Score (out of 10)", ref: 4, refLabel: "4", min: 10, fmt: v => v.toFixed(1) },
+const METRIC = { du: { label: "Davis units (hydrogen ppm ÷ 5)", ref: [4, 6], refLabel: "4 and 6", min: 8, fmt: v => v.toFixed(1) },
                  h2: { label: "Hydrogen (ppm)", ref: 20, refLabel: "20 ppm", min: 50, fmt: v => v.toFixed(1) + " ppm" },
-                 ch4: { label: "Methane (ppm)", ref: null, refLabel: "", min: 20, fmt: v => v.toFixed(1) + " ppm" } };
+                 ch4: { label: "Methane (ppm)", ref: 10, refLabel: "10 ppm", min: 20, fmt: v => v.toFixed(1) + " ppm" } };
 function drawTrends() {
   if (!trendRows) return;
   const M = METRIC[trendMetric], svg = $('trendSvg'), W = svg.clientWidth || 600, H = svg.clientHeight || 260;
@@ -610,7 +610,7 @@ function drawTrends() {
       g += tick(d, `${d.getMonth() + 1}/${d.getDate()}`, false);
     }
   }
-  if (M.ref && M.ref <= top) g += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(M.ref)}" y2="${y(M.ref)}" style="stroke:var(--refline)" stroke-width="2" stroke-dasharray="5 4"/>`;
+  [].concat(M.ref || []).forEach(rv => { if (rv <= top) g += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(rv)}" y2="${y(rv)}" style="stroke:var(--refline)" stroke-width="2" stroke-dasharray="5 4"/>`; });
   let path = '', prevDay = '';
   pts.forEach(p => { path += (p.date === prevDay ? 'L' : 'M') + x(p.t).toFixed(1) + ',' + y(p[trendMetric]).toFixed(1); prevDay = p.date; });
   g += `<path d="${path}" fill="none" style="stroke:var(--mark)" stroke-opacity=".45" stroke-width="2"/>`;
@@ -623,7 +623,7 @@ function drawTrends() {
   const tip = $('tip');
   svg.querySelectorAll('.hit').forEach(c => {
     const show = () => { const p = pts[+c.dataset.i];
-      tip.innerHTML = `<b>${esc(p.date.slice(5).replace('-', '/'))} ${esc(p.time)}</b><br>Score ${p.score == null ? '–' : p.score.toFixed(1)} · H₂ ${p.h2 == null ? '–' : p.h2.toFixed(1)} · CH₄ ${p.ch4 == null ? '–' : p.ch4.toFixed(1)}` +
+      tip.innerHTML = `<b>${esc(p.date.slice(5).replace('-', '/'))} ${esc(p.time)}</b><br>Davis ${p.du == null ? '–' : p.du.toFixed(1)} · H₂ ${p.h2 == null ? '–' : p.h2.toFixed(1)} · CH₄ ${p.ch4 == null ? '–' : p.ch4.toFixed(1)}` +
         (p.before ? `<br>${esc(p.before)}` : '') + (p.est ? '<br>Gut Gauge (estimate)' : '');
       tip.style.left = c.getAttribute('cx') + 'px'; tip.style.top = c.getAttribute('cy') + 'px'; tip.hidden = false; };
     c.addEventListener('mouseenter', show); c.addEventListener('click', show); c.addEventListener('mouseleave', () => tip.hidden = true);
@@ -632,9 +632,9 @@ function drawTrends() {
   const byDay = {};
   trendRows.filter(r => r.t >= start).forEach(r => (byDay[r.date] = byDay[r.date] || []).push(r));
   $('dayTable').querySelector('tbody').innerHTML = Object.keys(byDay).sort().reverse().map(d => {
-    const rs = byDay[d], morning = rs.find(r => /^yes/i.test(r.before)), withScore = rs.filter(r => r.score != null);
-    const hi = withScore.reduce((a, b) => (!a || b.score > a.score) ? b : a, null);
-    return `<tr><td>${esc(d.slice(5).replace('-', '/'))}</td><td class="n">${rs.length}</td><td class="n">${morning && morning.score != null ? morning.score.toFixed(1) : '–'}</td><td class="n">${hi ? hi.score.toFixed(1) + ' <span class="small">' + esc(hi.time) + '</span>' : '–'}</td></tr>`;
+    const rs = byDay[d], morning = rs.find(r => /^yes/i.test(r.before)), withScore = rs.filter(r => r.du != null);
+    const hi = withScore.reduce((a, b) => (!a || b.du > a.du) ? b : a, null);
+    return `<tr><td>${esc(d.slice(5).replace('-', '/'))}</td><td class="n">${rs.length}</td><td class="n">${morning && morning.du != null ? morning.du.toFixed(1) : '–'}</td><td class="n">${hi ? hi.du.toFixed(1) + ' <span class="small">' + esc(hi.time) + '</span>' : '–'}</td></tr>`;
   }).join('') || '<tr><td colspan="4" class="small">No readings</td></tr>';
 }
 new ResizeObserver(() => { if (mode === 'trends') drawTrends(); }).observe($('trendFig'));
