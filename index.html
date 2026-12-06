@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Gut Gauge v1.16 (AIRE 2)</title>
+<title>Gut Gauge v1.17 (AIRE 2)</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { color-scheme:light; --bg:#f6f4ef; --card:#fff; --ink:#1f2328; --muted:#6b6f76; --line:#e2ded6; --accent:#2f6f5e; --warn:#a8551b; --bad:#b3261e;
@@ -78,7 +78,7 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
 </head>
 <body>
 <main>
-  <div class="head"><h1>Gut Gauge <span class="small">v1.16</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
+  <div class="head"><h1>Gut Gauge <span class="small">v1.17</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
   <p class="sub">Your AIRE 2 reader. Numbers are close estimates for now.</p>
 
   <div class="card" id="demoCard" hidden style="border-color:var(--warn)">
@@ -109,6 +109,7 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
     <div id="stageHint"></div>
     <div class="bar"><div id="barFill"></div></div>
     <a id="eatBtn" class="wide linkbtn" hidden style="margin-top:12px">Done eating – start 1 h timer</a>
+    <div class="small center" id="clearRow" hidden style="margin-top:6px"><a href="#" id="clearTimer">Clear</a> (after you delete the Clock timer)</div>
     <p class="small center" id="queueMsg"></p>
   </section>
 
@@ -284,7 +285,7 @@ const NUS = n => `6e4000${n}-b5a3-f393-e0a9-e50e24dcca9e`;
 const SVC = { ctrl:U('c000'), opts:U('d000'), sens:NUS('00'), batt:U('e000') };
 const CH = { cmd:U('c001'), state:U('c002'), optW:U('d001'), optR:U('d002'),
              base:NUS('07'), final:NUS('0a'), ens:NUS('09') };
-const VERSION = "Gut Gauge v1.16 (2026-12-06)";
+const VERSION = "Gut Gauge v1.17 (2026-12-06)";
 
 const $ = id => document.getElementById(id);
 let forceList = false;
@@ -440,9 +441,10 @@ function storedTimer() { try { const v = +localStorage.getItem(TKEY()); return v
 function guessMeal() { const h = new Date().getHours(); return h < 13 ? 0 : (h < 18 ? 1 : 2); }
 function renderEatBtn() {
   const b = $('eatBtn');
-  if (mode !== 'everyday' || !$('resultCard').hidden || !canTimer()) { b.hidden = true; return; }
+  if (mode !== 'everyday' || !$('resultCard').hidden || !canTimer()) { b.hidden = true; $('clearRow').hidden = true; return; }
   b.hidden = false;
   const due = storedTimer();
+  $('clearRow').hidden = !due;
   if (due) { b.classList.remove('pending'); b.classList.add('isset'); b.textContent = "Timer set for " + timeStr(due); b.removeAttribute('href'); }
   else { b.classList.remove('isset'); b.classList.add('pending'); b.textContent = "Done eating – start 1 h timer"; b.href = timerHref(DEMO ? 1 : 60); }
 }
@@ -718,6 +720,11 @@ $('eatBtn').addEventListener('click', () => setTimeout(() => {
   if (!DEMO) { try { localStorage.setItem('ggLast', JSON.stringify({ t: Date.now(), bf: 0, meal: guessMeal(), tap: true })); } catch {} }
   renderEatBtn();
 }, 300));
+$('clearTimer').addEventListener('click', e => {   // v1.17: the page can't see the Clock app; this only resets the button
+  e.preventDefault();
+  try { localStorage.removeItem(TKEY()); const L = JSON.parse(localStorage.getItem('ggLast') || 'null'); if (L && L.tap) localStorage.removeItem('ggLast'); } catch {}
+  renderEatBtn();
+});
 setInterval(renderEatBtn, 30e3);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) renderEatBtn(); });
 $('meal').addEventListener('change', markChanged);
