@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Gut Gauge v1.12 (AIRE 2)</title>
+<title>Gut Gauge v1.13 (AIRE 2)</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { color-scheme:light; --bg:#f6f4ef; --card:#fff; --ink:#1f2328; --muted:#6b6f76; --line:#e2ded6; --accent:#2f6f5e; --warn:#a8551b; --bad:#b3261e;
@@ -78,7 +78,7 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
 </head>
 <body>
 <main>
-  <div class="head"><h1>Gut Gauge <span class="small">v1.12</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
+  <div class="head"><h1>Gut Gauge <span class="small">v1.13</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
   <p class="sub">Your AIRE 2 reader. Numbers are close estimates for now.</p>
 
   <div class="card" id="demoCard" hidden style="border-color:var(--warn)">
@@ -287,7 +287,7 @@ const NUS = n => `6e4000${n}-b5a3-f393-e0a9-e50e24dcca9e`;
 const SVC = { ctrl:U('c000'), opts:U('d000'), sens:NUS('00'), batt:U('e000') };
 const CH = { cmd:U('c001'), state:U('c002'), optW:U('d001'), optR:U('d002'),
              base:NUS('07'), final:NUS('0a'), ens:NUS('09') };
-const VERSION = "Gut Gauge v1.12 (2026-12-05)";
+const VERSION = "Gut Gauge v1.13 (2026-12-05)";
 
 const $ = id => document.getElementById(id);
 let forceList = false;
@@ -388,8 +388,13 @@ function showResult() {
   const chHi = result.ch4 >= 10; $('rCH4').classList.toggle('err', chHi); $('rCH4l').textContent = chHi ? 'Methane ppm · high' : 'Methane ppm'; $('rCH4l').classList.toggle('err', chHi);
   $('rWarn').textContent = result.warn.join(" ");
   const h = new Date().getHours();
-  $('beforeFood').selectedIndex = h < 10 ? 0 : 1;
-  $('meal').selectedIndex = h < 13 ? 0 : (h < 18 ? 1 : 2); showMeal();
+  let bi = h < 10 ? 0 : 1, mi = h < 13 ? 0 : (h < 18 ? 1 : 2);
+  try {   // next step after the last save (before food → 1 h → 2 h → 3 h), if it was within 1 h 15 min
+    const L = JSON.parse(localStorage.getItem('ggLast') || 'null');
+    if (L && Date.now() - L.t < 75 * 60e3 && L.bf < 3) { bi = L.bf + 1; if (L.bf > 0) mi = L.meal; }
+  } catch {}
+  $('beforeFood').selectedIndex = bi;
+  $('meal').selectedIndex = mi; showMeal();
   $('saveMsg').textContent = ""; $('saveBtn').disabled = false; $('saveBtn').hidden = mode === 'sibo';
   $('resultCard').hidden = false;
   if (mode === 'sibo') { siboReading(); }
@@ -534,6 +539,7 @@ async function save(over) {
     if (!out.ok) { if (out.error === 'bad code') { setCode(''); $('codeRow').hidden = false; } throw new Error(out.error === 'bad code' ? "wrong sheet code" : (out.error || "the sheet said no")); }
     $('codeRow').hidden = true;
     trendRows = null;
+    if (!over) { try { localStorage.setItem('ggLast', JSON.stringify({ t: Date.now(), bf: $('beforeFood').selectedIndex, meal: $('meal').selectedIndex })); } catch {} }
     $('saveMsg').className = "msg ok"; $('saveMsg').textContent = "Saved to the AIRE readings sheet.";
   } catch (e) {
     $('saveMsg').className = "msg err"; $('saveMsg').textContent = "Not saved: " + e.message + ". Try again.";
