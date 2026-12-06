@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Gut Gauge v1.8.1 (AIRE 2)</title>
+<title>Gut Gauge v1.9 (AIRE 2)</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { color-scheme:light; --bg:#f6f4ef; --card:#fff; --ink:#1f2328; --muted:#6b6f76; --line:#e2ded6; --accent:#2f6f5e; --warn:#a8551b; --bad:#b3261e;
@@ -78,7 +78,7 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
 </head>
 <body>
 <main>
-  <div class="head"><h1>Gut Gauge <span class="small">v1.8.1</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
+  <div class="head"><h1>Gut Gauge <span class="small">v1.9</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
   <p class="sub">Your AIRE 2 reader. Numbers are close estimates for now.</p>
 
   <div class="card" id="demoCard" hidden style="border-color:var(--warn)">
@@ -126,6 +126,8 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
         <option>No (~3 h after a meal)</option>
         <option>No</option>
       </select>
+      <label for="meal" id="mealLbl">Meal</label>
+      <select id="meal"><option>Breakfast</option><option>Lunch</option><option>Dinner</option></select>
       <label for="notes">Notes</label>
       <input type="text" id="notes" placeholder="e.g. which breakfast">
     </div>
@@ -285,7 +287,7 @@ const NUS = n => `6e4000${n}-b5a3-f393-e0a9-e50e24dcca9e`;
 const SVC = { ctrl:U('c000'), opts:U('d000'), sens:NUS('00'), batt:U('e000') };
 const CH = { cmd:U('c001'), state:U('c002'), optW:U('d001'), optR:U('d002'),
              base:NUS('07'), final:NUS('0a'), ens:NUS('09') };
-const VERSION = "Gut Gauge v1.8.1 (2026-12-05)";
+const VERSION = "Gut Gauge v1.9 (2026-12-05)";
 
 const $ = id => document.getElementById(id);
 let forceList = false;
@@ -386,6 +388,7 @@ function showResult() {
   $('rWarn').textContent = result.warn.join(" ");
   const h = new Date().getHours();
   $('beforeFood').selectedIndex = h < 10 ? 0 : 1;
+  $('meal').selectedIndex = h < 13 ? 0 : (h < 18 ? 1 : 2); showMeal();
   $('saveMsg').textContent = ""; $('saveBtn').disabled = false; $('saveBtn').hidden = mode === 'sibo';
   $('resultCard').hidden = false;
   if (mode === 'sibo') { siboReading(); }
@@ -397,6 +400,7 @@ function everydayTimer() {
   const bf = $('beforeFood').value;
   if (/^yes/i.test(bf) || /3 h/.test(bf)) hideTimer(); else setTimer(60);
 }
+function showMeal() { const y = /^yes/i.test($('beforeFood').value); $('meal').hidden = y; $('mealLbl').hidden = y; }
 function hideTimer() { $('timerBtn').hidden = true; $('nextAt').textContent = ""; timerDue = null; }
 
 /* ===== Timer hand-off to the phone's Clock app ===== */
@@ -517,7 +521,9 @@ async function save(over) {
   $('saveBtn').disabled = true; $('saveMsg').className = "msg"; $('saveMsg').textContent = "Saving…";
   try {
     const d = new Date(rawRecord.time);
-    const bf = over ? over.beforeFood : $('beforeFood').value, nt = over ? over.notes : $('notes').value.trim();
+    let bf = over ? over.beforeFood : $('beforeFood').value;
+    if (!over && !/^yes/i.test(bf)) { const ml = $('meal').value.toLowerCase(); bf = bf === 'No' ? 'No (after ' + ml + ')' : bf.replace('a meal', ml); }
+    const nt = over ? over.notes : $('notes').value.trim();
     rawRecord.beforeFood = bf; rawRecord.notes = nt;
     const body = { token: getCode(), raw: rawRecord, reading: {
       date: dateStr(d), time: timeStr(d), score: result.score, h2: r1(result.h2), ch4: r1(result.ch4),
@@ -636,7 +642,7 @@ $('timerBtn').addEventListener('click', () => setTimeout(() => {
   const b = $('timerBtn'); b.classList.remove('pending'); b.classList.add('isset');
   b.textContent = "Timer set" + (timerDue ? " for " + timeStr(timerDue) : "");
 }, 300));
-$('beforeFood').addEventListener('change', () => { if (mode === 'everyday' && !$('timerBtn').classList.contains('isset')) everydayTimer(); });
+$('beforeFood').addEventListener('change', () => { showMeal(); if (mode === 'everyday' && !$('timerBtn').classList.contains('isset')) everydayTimer(); });
 function themeIsDark() { const f = document.documentElement.dataset.theme; return f ? f === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
 function showThemeBtn() { $('themeBtn').textContent = themeIsDark() ? '☀️' : '🌙'; }
 try { const th = localStorage.getItem('ggTheme'); if (th) document.documentElement.dataset.theme = th; } catch {}
