@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Gut Gauge v1.15 (AIRE 2)</title>
+<title>Gut Gauge v1.16 (AIRE 2)</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { color-scheme:light; --bg:#f6f4ef; --card:#fff; --ink:#1f2328; --muted:#6b6f76; --line:#e2ded6; --accent:#2f6f5e; --warn:#a8551b; --bad:#b3261e;
@@ -78,7 +78,7 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
 </head>
 <body>
 <main>
-  <div class="head"><h1>Gut Gauge <span class="small">v1.15</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
+  <div class="head"><h1>Gut Gauge <span class="small">v1.16</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
   <p class="sub">Your AIRE 2 reader. Numbers are close estimates for now.</p>
 
   <div class="card" id="demoCard" hidden style="border-color:var(--warn)">
@@ -108,6 +108,7 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
     <div id="stage">Ready</div>
     <div id="stageHint"></div>
     <div class="bar"><div id="barFill"></div></div>
+    <a id="eatBtn" class="wide linkbtn" hidden style="margin-top:12px">Done eating – start 1 h timer</a>
     <p class="small center" id="queueMsg"></p>
   </section>
 
@@ -283,7 +284,7 @@ const NUS = n => `6e4000${n}-b5a3-f393-e0a9-e50e24dcca9e`;
 const SVC = { ctrl:U('c000'), opts:U('d000'), sens:NUS('00'), batt:U('e000') };
 const CH = { cmd:U('c001'), state:U('c002'), optW:U('d001'), optR:U('d002'),
              base:NUS('07'), final:NUS('0a'), ens:NUS('09') };
-const VERSION = "Gut Gauge v1.15 (2026-12-06)";
+const VERSION = "Gut Gauge v1.16 (2026-12-06)";
 
 const $ = id => document.getElementById(id);
 let forceList = false;
@@ -387,7 +388,7 @@ function showResult() {
   let bi = h < 10 ? 0 : 1, mi = h < 13 ? 0 : (h < 18 ? 1 : 2);
   try {   // next step after the last save (before food → 1 h → 2 h → 3 h), if it was within 1 h 15 min
     const L = JSON.parse(localStorage.getItem('ggLast') || 'null');
-    if (L && Date.now() - L.t < 75 * 60e3 && L.bf < 3) { bi = L.bf + 1; if (L.bf > 0) mi = L.meal; }
+    if (L && Date.now() - L.t < 75 * 60e3 && L.bf < 3) { bi = L.bf + 1; if (L.bf > 0 || L.tap) mi = L.meal; }
   } catch {}
   $('beforeFood').selectedIndex = bi;
   $('meal').selectedIndex = mi; showMeal();
@@ -396,12 +397,16 @@ function showResult() {
   $('resultCard').hidden = false;
   if (mode === 'sibo') { siboReading(); }
   else { everydayTimer(); }
+  renderEatBtn();
 }
 
-// Everyday: a timer only for the 1 h and 2 h after-meal readings (none after the morning baseline or the 3 h reading)
+// Everyday: 1 h timer after the 1 h and 2 h readings; "Done eating" after the baseline and after the 3 h reading (next meal; none after dinner)
+let eatMeal = null;
 function everydayTimer() {
-  const bf = $('beforeFood').value;
-  if (/^yes/i.test(bf)) eatTimer(); else if (/3 h/.test(bf)) hideTimer(); else setTimer(60);
+  const bf = $('beforeFood').value, m = $('meal').selectedIndex;
+  if (/^yes/i.test(bf)) { eatMeal = m; eatTimer(); }
+  else if (/3 h/.test(bf)) { if (m < 2) { eatMeal = m + 1; eatTimer(); } else hideTimer(); }
+  else setTimer(60);
 }
 // After the morning baseline: the 1 h timer starts when Dan taps it (when he finishes eating)
 let timerFromTap = false;
@@ -417,12 +422,29 @@ function setTimer(mins, at) {
   $('nextAt').textContent = "Next reading at " + timeStr(due);
   const secs = DEMO ? 60 : Math.max(60, Math.round((due - Date.now())/1000));
   $('timerBtn').textContent = "Set timer (" + Math.round(secs/60) + " min)";
-  const tm = Math.round(secs/60), android = /Android/i.test(navigator.userAgent), mac = /Macintosh/i.test(navigator.userAgent);
-  $('timerBtn').href = android
+  $('timerBtn').href = timerHref(Math.round(secs/60));
+  $('timerBtn').hidden = !canTimer();
+}
+const isAndroid = /Android/i.test(navigator.userAgent), isMac = /Macintosh/i.test(navigator.userAgent);
+function canTimer() { return isAndroid || isMac; }
+function timerHref(tm) {
+  return isAndroid
     ? "intent://set?m=" + tm + "&label=AIRE%20reading#Intent;scheme=airetimer;package=com.dafibiz.airetimer;S.browser_fallback_url=" +
       encodeURIComponent("https://github.com/dafibiz-max/gutgauge/releases/tag/timer-v1") + ";end"
     : "shortcuts://run-shortcut?name=AIRE%20timer&input=text&text=" + tm;   // Mac: runs the "AIRE timer" Shortcut (Clock Start Timer)
-  $('timerBtn').hidden = !(android || mac);
+}
+/* v1.16: "Done eating" button on the main screen (Everyday). Faded while a timer is running; red outline when not. */
+const TKEY = () => DEMO ? 'ggTimerPractice' : 'ggTimerDue';
+function storeTimer(d) { try { localStorage.setItem(TKEY(), String(+d)); } catch {} }
+function storedTimer() { try { const v = +localStorage.getItem(TKEY()); return v > Date.now() ? new Date(v) : null; } catch { return null; } }
+function guessMeal() { const h = new Date().getHours(); return h < 13 ? 0 : (h < 18 ? 1 : 2); }
+function renderEatBtn() {
+  const b = $('eatBtn');
+  if (mode !== 'everyday' || !$('resultCard').hidden || !canTimer()) { b.hidden = true; return; }
+  b.hidden = false;
+  const due = storedTimer();
+  if (due) { b.classList.remove('pending'); b.classList.add('isset'); b.textContent = "Timer set for " + timeStr(due); b.removeAttribute('href'); }
+  else { b.classList.remove('isset'); b.classList.add('pending'); b.textContent = "Done eating – start 1 h timer"; b.href = timerHref(DEMO ? 1 : 60); }
 }
 
 /* ===== SIBO test (Dr. Davis, Super Gut ch. 8 + Dan's guide) =====
@@ -448,6 +470,7 @@ function setMode(m) {
   $('resultCard').hidden = true;
   if (m === 'sibo') { loadSibo(); renderSibo(); } else { $('connectBtn').hidden = false; }
   if (m === 'trends') loadTrends();
+  renderEatBtn();
 }
 
 function renderSibo() {
@@ -683,11 +706,20 @@ new ResizeObserver(() => { if (mode === 'trends') drawTrends(); }).observe($('tr
 $('timerBtn').addEventListener('click', () => setTimeout(() => {
   if (timerFromTap) {   // counts from now; next reading defaults to "1 h after"
     timerDue = new Date(Date.now() + (DEMO ? 60e3 : 60 * 60e3));
-    if (!DEMO) { try { localStorage.setItem('ggLast', JSON.stringify({ t: Date.now(), bf: 0, meal: $('meal').selectedIndex })); } catch {} }
+    if (!DEMO) { try { localStorage.setItem('ggLast', JSON.stringify({ t: Date.now(), bf: 0, meal: eatMeal == null ? $('meal').selectedIndex : eatMeal, tap: true })); } catch {} }
   }
+  if (timerDue) storeTimer(timerDue);
   const b = $('timerBtn'); b.classList.remove('pending'); b.classList.add('isset');
   b.textContent = "Timer set" + (timerDue ? " for " + timeStr(timerDue) : "");
 }, 300));
+$('eatBtn').addEventListener('click', () => setTimeout(() => {
+  if (storedTimer()) return;
+  storeTimer(new Date(Date.now() + (DEMO ? 60e3 : 60 * 60e3)));
+  if (!DEMO) { try { localStorage.setItem('ggLast', JSON.stringify({ t: Date.now(), bf: 0, meal: guessMeal(), tap: true })); } catch {} }
+  renderEatBtn();
+}, 300));
+setInterval(renderEatBtn, 30e3);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) renderEatBtn(); });
 $('meal').addEventListener('change', markChanged);
 $('notes').addEventListener('input', markChanged);
 $('beforeFood').addEventListener('change', () => { markChanged(); showMeal(); if (mode === 'everyday' && !$('timerBtn').classList.contains('isset')) everydayTimer(); });
@@ -716,6 +748,7 @@ $('modeSibo').onclick = () => setMode('sibo');
 $('inulinBtn').onclick = () => { sibo.inulinAt = Date.now(); saveSibo(); renderSibo(); setTimer(30); $('resultCard').hidden = true; setStage("Ready", "", 0); };
 $('siboEndBtn').onclick = () => { if (sibo && !sibo.done) { sibo.done = true; saveSibo(); } sibo = null; try { localStorage.removeItem(SIBO_KEY); } catch {} renderSibo(); $('resultCard').hidden = true; $('timerBtn').hidden = true; setStage("Ready", "", 0); };
 try { if (localStorage.getItem('marbleMode') === 'sibo') setMode('sibo'); } catch {}
+renderEatBtn();
 $('stopBtn').onclick = stop;
 $('saveBtn').onclick = () => save();
 showQ(); flushQ();
