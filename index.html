@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Gut Gauge v1.13 (AIRE 2)</title>
+<title>Gut Gauge v1.14 (AIRE 2)</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { color-scheme:light; --bg:#f6f4ef; --card:#fff; --ink:#1f2328; --muted:#6b6f76; --line:#e2ded6; --accent:#2f6f5e; --warn:#a8551b; --bad:#b3261e;
@@ -78,7 +78,7 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
 </head>
 <body>
 <main>
-  <div class="head"><h1>Gut Gauge <span class="small">v1.13</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
+  <div class="head"><h1>Gut Gauge <span class="small">v1.14</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
   <p class="sub">Your AIRE 2 reader. Numbers are close estimates for now.</p>
 
   <div class="card" id="demoCard" hidden style="border-color:var(--warn)">
@@ -108,6 +108,7 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
     <div id="stage">Ready</div>
     <div id="stageHint"></div>
     <div class="bar"><div id="barFill"></div></div>
+    <p class="small center" id="queueMsg"></p>
   </section>
 
   <section class="card" id="resultCard" hidden>
@@ -287,7 +288,7 @@ const NUS = n => `6e4000${n}-b5a3-f393-e0a9-e50e24dcca9e`;
 const SVC = { ctrl:U('c000'), opts:U('d000'), sens:NUS('00'), batt:U('e000') };
 const CH = { cmd:U('c001'), state:U('c002'), optW:U('d001'), optR:U('d002'),
              base:NUS('07'), final:NUS('0a'), ens:NUS('09') };
-const VERSION = "Gut Gauge v1.13 (2026-12-05)";
+const VERSION = "Gut Gauge v1.14 (2026-12-05)";
 
 const $ = id => document.getElementById(id);
 let forceList = false;
@@ -534,8 +535,15 @@ async function save(over) {
     const body = { token: getCode(), raw: rawRecord, reading: {
       date: dateStr(d), time: timeStr(d), score: result.score, h2: r1(result.h2), ch4: r1(result.ch4),
       beforeFood: bf, notes: nt, source: "Gut Gauge (estimate)" } };
-    const res = await fetch(SHEET_URL, { method:"POST", headers:{ "Content-Type":"text/plain;charset=utf-8" }, body: JSON.stringify(body) });
-    const out = await res.json();
+    let out;
+    if (getQ().length) out = { queued: true };            // older readings still waiting: keep them in order
+    else { try { out = await send(body); } catch (netErr) { out = { queued: true }; } }
+    if (out.queued) {
+      const q = getQ(); q.push(body); setQ(q); showQ();
+      if (!over) { try { localStorage.setItem('ggLast', JSON.stringify({ t: Date.now(), bf: $('beforeFood').selectedIndex, meal: $('meal').selectedIndex })); } catch {} }
+      $('saveMsg').className = "msg warn"; $('saveMsg').textContent = "No internet: kept on this phone. It goes to the sheet when you're back online.";
+      flushQ(); return;
+    }
     if (!out.ok) { if (out.error === 'bad code') { setCode(''); $('codeRow').hidden = false; } throw new Error(out.error === 'bad code' ? "wrong sheet code" : (out.error || "the sheet said no")); }
     $('codeRow').hidden = true;
     trendRows = null;
@@ -546,6 +554,35 @@ async function save(over) {
     $('saveBtn').disabled = false; $('saveBtn').hidden = false;
   }
 }
+
+/* ===== Offline: readings wait on the phone, then go to the sheet ===== */
+async function send(body) {   // throws if there's no internet (or no answer in 20 s)
+  const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 20000);
+  try {
+    const res = await fetch(SHEET_URL, { method:"POST", headers:{ "Content-Type":"text/plain;charset=utf-8" }, body: JSON.stringify(body), signal: ac.signal });
+    return await res.json();
+  } finally { clearTimeout(tm); }
+}
+function getQ() { try { return JSON.parse(localStorage.getItem('ggQueue') || '[]'); } catch { return []; } }
+function setQ(q) { try { localStorage.setItem('ggQueue', JSON.stringify(q)); } catch {} }
+function showQ() { const n = getQ().length; $('queueMsg').textContent = n ? `${n} reading${n > 1 ? 's' : ''} waiting to send to the sheet` : ''; }
+let flushing = false;
+async function flushQ() {
+  if (flushing || DEMO) return; flushing = true;
+  try {
+    let q = getQ(), sent = 0;
+    while (q.length) {
+      let out; try { out = await send(q[0]); } catch { break; }   // still offline
+      if (!out.ok && out.error === 'bad code') break;              // keep them; fix the code first
+      q.shift(); setQ(q); sent++;
+    }
+    showQ();
+    if (sent) { trendRows = null; if (/kept on this phone/.test($('saveMsg').textContent) && !getQ().length) { $('saveMsg').className = "msg ok"; $('saveMsg').textContent = "Back online: sent to the sheet."; } }
+  } finally { flushing = false; }
+}
+window.addEventListener('online', flushQ);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) flushQ(); });
+setInterval(() => { if (getQ().length) flushQ(); }, 60000);
 
 /* ===== Math check against FoodMarble's two saved tests ===== */
 function mathCheck() {
@@ -678,6 +715,8 @@ try { if (localStorage.getItem('marbleMode') === 'sibo') setMode('sibo'); } catc
 $('stopBtn').onclick = stop;
 $('saveBtn').onclick = () => save();
 $('mathCheck').innerHTML = "Math check — " + mathCheck().join("<br>");
+showQ(); flushQ();
+if ('serviceWorker' in navigator && location.protocol === 'https:') { try { navigator.serviceWorker.register('sw.js'); } catch {} }   // lets the page open with no internet
 </script>
 </body>
 </html>
