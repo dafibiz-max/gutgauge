@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Gut Gauge v1.18.2 (AIRE 2)</title>
+<title>Gut Gauge v1.19 (AIRE 2)</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { color-scheme:light; --bg:#f6f4ef; --card:#fff; --ink:#1f2328; --muted:#6b6f76; --line:#e2ded6; --accent:#2f6f5e; --warn:#a8551b; --bad:#b3261e;
@@ -72,13 +72,14 @@
   .themebtn { padding:6px 10px; font-size:16px; }
   .linkbtn.pending { box-shadow: inset 0 0 0 2px var(--bad); }
   .linkbtn.isset { opacity:.55; pointer-events:none; }
+  #glucoseOnly { color:var(--muted); text-decoration-color:var(--line); text-underline-offset:3px; }
   [hidden] { display:none !important; }
 body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !important; }
 </style>
 </head>
 <body>
 <main>
-  <div class="head"><h1>Gut Gauge <span class="small">v1.18.2</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
+  <div class="head"><h1>Gut Gauge <span class="small">v1.19</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
   <p class="sub">Your AIRE 2 reader. Numbers are close estimates for now.</p>
 
   <div class="card" id="demoCard" hidden style="border-color:var(--warn)">
@@ -104,6 +105,7 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
     </div>
     <button id="connectBtn" class="wide">Start reading</button>
     <button id="stopBtn" class="secondary wide" hidden>Stop</button>
+    <p class="small center" id="glucoseOnlyRow"><a href="#" id="glucoseOnly">Glucose only (no breath reading)</a></p>
     <p class="small help" id="connHelp">Close FoodMarble's app. Then press the AIRE 2 button.</p>
     <div id="stage">Ready</div>
     <div id="stageHint"></div>
@@ -114,7 +116,7 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
   </section>
 
   <section class="card" id="resultCard" hidden>
-    <div class="big">
+    <div class="big" id="bigNums">
       <div><b id="rScore">–</b><span>Davis units (H₂)</span></div>
       <div><b id="rH2">–</b><span>Hydrogen ppm</span></div>
       <div><b id="rCH4">–</b><span id="rCH4l">Methane ppm</span></div>
@@ -131,6 +133,8 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
       </select>
       <label for="meal" id="mealLbl">Meal</label>
       <select id="meal"><option>Breakfast</option><option>Lunch</option><option>Dinner</option></select>
+      <label for="glucose">Glucose <span class="small">(optional, mg/dL)</span></label>
+      <input type="text" id="glucose" inputmode="numeric" autocomplete="off" placeholder="from your meter">
       <label for="notes">Notes</label>
       <input type="text" id="notes" placeholder="e.g. which breakfast">
     </div>
@@ -149,11 +153,11 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
       <button data-r="7" class="on">7 days</button><button data-r="30">30 days</button><button data-r="0">All</button>
     </div>
     <div class="seg" id="metricSeg">
-      <button data-m="du" class="on">Davis units</button><button data-m="h2">Hydrogen</button><button data-m="ch4">Methane</button>
+      <button data-m="du" class="on">Davis</button><button data-m="h2">Hydrogen</button><button data-m="ch4">Methane</button><button data-m="gl">Glucose</button>
     </div>
     <div id="trendTitle" class="ttitle"></div>
     <div class="fig" id="trendFig"><svg id="trendSvg" role="img" aria-label="Readings over time"></svg><div id="tip" class="tip" hidden></div></div>
-    <div class="small keyline"><span class="dot fill"></span> FoodMarble app <span class="dot hollow"></span> Gut Gauge (estimate) <span class="dash"></span> <span id="refLabel">4</span></div>
+    <div class="small keyline"><span id="keySrc"><span class="dot fill"></span> FoodMarble app <span class="dot hollow"></span> Gut Gauge (estimate)</span> <span class="dash"></span> <span id="refLabel">4</span></div>
     <div id="trendMsg" class="msg"></div>
     <div id="trendCodeRow" hidden>
       <label for="trendCode">Sheet code</label>
@@ -162,7 +166,7 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
     </div>
     <details class="fold" style="margin-top:12px" open>
       <summary>Daily summary</summary>
-      <table id="dayTable"><thead><tr><th>Day</th><th class="n">Readings</th><th class="n">Morning (Davis)</th><th class="n">Highest (Davis)</th></tr></thead><tbody></tbody></table>
+      <table id="dayTable"><thead><tr><th>Day</th><th class="n">Readings</th><th class="n" id="thMorn">Morning (Davis)</th><th class="n" id="thHigh">Highest (Davis)</th></tr></thead><tbody></tbody></table>
     </details>
   </section>
 
@@ -285,7 +289,7 @@ const NUS = n => `6e4000${n}-b5a3-f393-e0a9-e50e24dcca9e`;
 const SVC = { ctrl:U('c000'), opts:U('d000'), sens:NUS('00'), batt:U('e000') };
 const CH = { cmd:U('c001'), state:U('c002'), optW:U('d001'), optR:U('d002'),
              base:NUS('07'), final:NUS('0a'), ens:NUS('09') };
-const VERSION = "Gut Gauge v1.18.2 (2026-12-06)";
+const VERSION = "Gut Gauge v1.19 (2026-12-06)";
 
 const $ = id => document.getElementById(id);
 let forceList = false;
@@ -385,6 +389,16 @@ function showResult() {
   $('rCH4').textContent = result.ch4.toFixed(1);
   const chHi = result.ch4 >= 10; $('rCH4').classList.toggle('err', chHi); $('rCH4l').textContent = chHi ? 'Methane ppm · high' : 'Methane ppm'; $('rCH4l').classList.toggle('err', chHi);
   $('rWarn').textContent = result.warn.join(" ");
+  setDefaults();
+  savedBody = null; $('saveBtn').textContent = "Save to sheet";
+  $('saveMsg').textContent = ""; $('saveBtn').disabled = false; $('saveBtn').hidden = mode === 'sibo';
+  $('bigNums').hidden = false; $('resultCard').hidden = false;
+  if (mode === 'sibo') { siboReading(); }
+  else { everydayTimer(); }
+  renderEatBtn();
+}
+function setDefaults() {   // When? / Meal guess for a new reading; glucose box starts empty
+  $('glucose').value = '';
   const h = new Date().getHours();
   let bi = h < 10 ? 0 : 1, mi = h < 13 ? 0 : (h < 18 ? 1 : 2);
   try {   // next step after the last save (before food → 1 h → 2 h → 3 h), if it was within 1 h 15 min
@@ -393,12 +407,12 @@ function showResult() {
   } catch {}
   $('beforeFood').selectedIndex = bi;
   $('meal').selectedIndex = mi; showMeal();
-  savedBody = null; $('saveBtn').textContent = "Save to sheet";
-  $('saveMsg').textContent = ""; $('saveBtn').disabled = false; $('saveBtn').hidden = mode === 'sibo';
-  $('resultCard').hidden = false;
-  if (mode === 'sibo') { siboReading(); }
-  else { everydayTimer(); }
-  renderEatBtn();
+}
+function glucoseOnly() {   // log a meter number without blowing
+  result = { glucoseOnly: true }; rawRecord = { time: new Date().toISOString(), page: VERSION };
+  setDefaults(); $('bigNums').hidden = true; $('rWarn').textContent = ''; hideTimer();
+  savedBody = null; $('saveBtn').textContent = "Save to sheet"; $('saveMsg').textContent = ""; $('saveBtn').disabled = false; $('saveBtn').hidden = false;
+  $('resultCard').hidden = false; renderEatBtn(); $('glucose').focus();
 }
 
 // Everyday: 1 h timer after the 1 h and 2 h readings; "Done eating" after the baseline and after the 3 h reading (next meal; none after dinner)
@@ -464,7 +478,7 @@ function setMode(m) {
   mode = m; try { localStorage.setItem('marbleMode', m); } catch {}
   $('modeEveryday').classList.toggle('on', m === 'everyday'); $('modeSibo').classList.toggle('on', m === 'sibo'); $('modeTrends').classList.toggle('on', m === 'trends');
   $('mainCard').hidden = m === 'trends'; $('trendsCard').hidden = m !== 'trends';
-  $('siboCard').hidden = m !== 'sibo'; $('everydayFields').hidden = m === 'sibo';
+  $('siboCard').hidden = m !== 'sibo'; $('everydayFields').hidden = m === 'sibo'; $('glucoseOnlyRow').hidden = m === 'sibo';
   $('siboReadBox').hidden = true; $('siboEndBtn').hidden = true;
   const home = m === 'sibo' ? $('siboCard') : $('resultCard');
   home.appendChild($('timerBtn')); home.appendChild($('nextAt'));
@@ -547,6 +561,9 @@ async function save(over) {
   over = (over && over.beforeFood) ? over : null;
   if (over) pendingOver = over; else if (mode === 'sibo') over = pendingOver;
   if (!result) return;
+  const gTxt = mode === 'sibo' ? '' : $('glucose').value.trim(), gl = gTxt === '' ? '' : Math.round(parseFloat(gTxt));
+  if (gTxt !== '' && !(gl >= 20 && gl <= 600)) { $('saveMsg').className = "msg err"; $('saveMsg').textContent = "Glucose should be a number like 95."; return; }
+  if (result.glucoseOnly && gl === '') { $('saveMsg').className = "msg err"; $('saveMsg').textContent = "Enter your glucose number."; return; }
   if (DEMO) { $('saveMsg').className = "msg warn"; $('saveMsg').textContent = "Practice: not saved."; return; }
   if (!getCode()) {
     const v = $('codeInput').value.trim();
@@ -560,9 +577,11 @@ async function save(over) {
     if (!over && !/^(yes|baseline)/i.test(bf)) { const ml = $('meal').value.toLowerCase(); bf = bf === 'Other' ? 'After ' + ml : bf.replace('a meal', ml); }
     const nt = over ? over.notes : $('notes').value.trim();
     rawRecord.beforeFood = bf; rawRecord.notes = nt;
+    const go = !!result.glucoseOnly;
     const body = { token: getCode(), raw: rawRecord, reading: {
-      date: dateStr(d), time: timeStr(d), score: result.score, h2: r1(result.h2), ch4: r1(result.ch4),
-      beforeFood: bf, notes: nt, source: "Gut Gauge (estimate)" } };
+      date: dateStr(d), time: timeStr(d), score: go ? '' : result.score, h2: go ? '' : r1(result.h2), ch4: go ? '' : r1(result.ch4),
+      beforeFood: bf, notes: nt, source: go ? "Meter (Gut Gauge)" : "Gut Gauge (estimate)", glucose: gl } };
+    if (go) delete body.raw;
     const upd = !!savedBody && !over;
     if (upd) { body.update = true; delete body.raw; }
     if (upd) {   // first save still waiting on the phone? change it there instead
@@ -628,7 +647,7 @@ function parseRow(r) {   // [Date, Time, Score, H2, CH4, Before food, Notes, Sou
   let h = +m[1] || 0; if (m[3] && /PM/i.test(m[3]) && h < 12) h += 12; if (m[3] && /AM/i.test(m[3]) && h === 12) h = 0;
   const num = v => (v === '' || v == null || isNaN(parseFloat(v))) ? null : parseFloat(v);
   return { t: new Date(y, mo - 1, d, h, +m[2] || 0), date: r[0], time: r[1], score: num(r[2]), h2: num(r[3]), ch4: num(r[4]), du: num(r[3]) == null ? null : num(r[3]) / 5,
-           before: r[5] || '', notes: r[6] || '', est: /gut gauge|marble page/i.test(r[7] || '') };
+           before: r[5] || '', notes: r[6] || '', est: /gut gauge|marble page/i.test(r[7] || '') && !/meter/i.test(r[7] || ''), gl: num(r[8]) };
 }
 async function loadTrends(force) {
   if (trendRows && !force) { drawTrends(); return; }
@@ -645,7 +664,8 @@ async function loadTrends(force) {
 }
 const METRIC = { du: { label: "Davis units (hydrogen ppm ÷ 5)", ref: [4, 6], refLabel: "4 and 6", min: 8, fmt: v => v.toFixed(1) },
                  h2: { label: "Hydrogen (ppm)", ref: 20, refLabel: "20 ppm", min: 50, fmt: v => v.toFixed(1) + " ppm" },
-                 ch4: { label: "Methane (ppm)", ref: 10, refLabel: "10 ppm", min: 20, fmt: v => v.toFixed(1) + " ppm" } };
+                 ch4: { label: "Methane (ppm)", ref: 10, refLabel: "10 ppm", min: 20, fmt: v => v.toFixed(1) + " ppm" },
+                 gl: { label: "Glucose (mg/dL)", ref: 100, refLabel: "100", min: 140, lo: 60, fmt: v => v.toFixed(0) } };
 function drawTrends() {
   if (!trendRows) return;
   const M = METRIC[trendMetric], svg = $('trendSvg'), W = svg.clientWidth || 600, H = svg.clientHeight || 260;
@@ -657,9 +677,11 @@ function drawTrends() {
   $('refLabel').textContent = M.refLabel; $('refLabel').previousElementSibling.hidden = $('refLabel').hidden = !M.ref;
   const pad = { l: 34, r: 10, t: 10, b: 26 }, iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
   const ymax = Math.max(M.min, ...pts.map(p => p[trendMetric])) , step = ymax <= 10 ? 2 : ymax <= 50 ? 10 : 20, top = Math.ceil(ymax / step) * step;
-  const x = d => pad.l + (d - start) / (end - start || 1) * iw, y = v => pad.t + ih - v / top * ih;
+  const lo = Math.min(M.lo || 0, ...pts.map(p => Math.floor(p[trendMetric] / step) * step));
+  const x = d => pad.l + (d - start) / (end - start || 1) * iw, y = v => pad.t + ih - (v - lo) / (top - lo) * ih;
+  $('keySrc').hidden = trendMetric === 'gl';
   let g = '';
-  for (let v = 0; v <= top; v += step) g += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}" style="stroke:var(--grid)"/><text x="${pad.l - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" style="fill:var(--muted)">${v}</text>`;
+  for (let v = lo; v <= top; v += step) g += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}" style="stroke:var(--grid)"/><text x="${pad.l - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" style="fill:var(--muted)">${v}</text>`;
   const days = Math.max(1, Math.ceil((end - start) / 864e5)), every = Math.ceil(days / Math.max(2, Math.floor(iw / 70)));
   const d0 = new Date(start); d0.setHours(0, 0, 0, 0);
   const tick = (d, lab, strong) => `<text x="${x(d)}" y="${H - 6}" text-anchor="middle" font-size="11" style="fill:${strong ? 'var(--ink)' : 'var(--muted)'}">${lab}</text><line x1="${x(d)}" x2="${x(d)}" y1="${pad.t}" y2="${pad.t + ih}" style="stroke:${strong ? 'var(--gridstrong)' : 'var(--grid2)'}"/>`;
@@ -682,25 +704,29 @@ function drawTrends() {
   g += `<path d="${path}" fill="none" style="stroke:var(--mark)" stroke-opacity=".45" stroke-width="2"/>`;
   pts.forEach((p, i) => {
     const cx = x(p.t), cy = y(p[trendMetric]);
-    g += `<circle cx="${cx}" cy="${cy}" r="5" style="fill:${p.est ? 'var(--card)' : 'var(--mark)'};stroke:var(--mark)" stroke-width="2"/><circle class="hit" data-i="${i}" cx="${cx}" cy="${cy}" r="14" fill="transparent" style="cursor:pointer"/>`;
+    g += `<circle cx="${cx}" cy="${cy}" r="5" style="fill:${p.est && trendMetric !== 'gl' ? 'var(--card)' : 'var(--mark)'};stroke:var(--mark)" stroke-width="2"/><circle class="hit" data-i="${i}" cx="${cx}" cy="${cy}" r="14" fill="transparent" style="cursor:pointer"/>`;
   });
   if (!pts.length) g += `<text x="${pad.l + iw / 2}" y="${pad.t + ih / 2}" text-anchor="middle" font-size="14" style="fill:var(--muted)">No readings in this range</text>`;
   svg.innerHTML = g;
   const tip = $('tip');
   svg.querySelectorAll('.hit').forEach(c => {
     const show = () => { const p = pts[+c.dataset.i];
-      tip.innerHTML = `<b>${esc(p.date.slice(5).replace('-', '/'))} ${esc(p.time)}</b><br>Davis ${p.du == null ? '–' : p.du.toFixed(1)} · H₂ ${p.h2 == null ? '–' : p.h2.toFixed(1)} · CH₄ ${p.ch4 == null ? '–' : p.ch4.toFixed(1)}` +
-        (p.before ? `<br>${esc(p.before)}` : '') + (p.est ? '<br>Gut Gauge (estimate)' : '');
+      const parts = [];
+      if (p.gl != null) parts.push(`Glucose ${p.gl.toFixed(0)}`);
+      if (p.du != null) parts.push(`Davis ${p.du.toFixed(1)} · H₂ ${p.h2.toFixed(1)} · CH₄ ${p.ch4 == null ? '–' : p.ch4.toFixed(1)}`);
+      tip.innerHTML = `<b>${esc(p.date.slice(5).replace('-', '/'))} ${esc(p.time)}</b><br>` + parts.join('<br>') +
+        (p.before ? `<br>${esc(p.before)}` : '') + (p.est && trendMetric !== 'gl' ? '<br>Gut Gauge (estimate)' : '');
       tip.style.left = c.getAttribute('cx') + 'px'; tip.style.top = c.getAttribute('cy') + 'px'; tip.hidden = false; };
     c.addEventListener('mouseenter', show); c.addEventListener('click', show); c.addEventListener('mouseleave', () => tip.hidden = true);
   });
   // daily summary
-  const byDay = {};
-  trendRows.filter(r => r.t >= start).forEach(r => (byDay[r.date] = byDay[r.date] || []).push(r));
+  const byDay = {}, K = trendMetric === 'gl' ? 'gl' : 'du', fx = v => K === 'gl' ? v.toFixed(0) : v.toFixed(1);
+  $('thMorn').textContent = K === 'gl' ? 'Morning (glucose)' : 'Morning (Davis)'; $('thHigh').textContent = K === 'gl' ? 'Highest (glucose)' : 'Highest (Davis)';
+  trendRows.filter(r => r.t >= start && r[K] != null).forEach(r => (byDay[r.date] = byDay[r.date] || []).push(r));
   $('dayTable').querySelector('tbody').innerHTML = Object.keys(byDay).sort().reverse().map(d => {
-    const rs = byDay[d], morning = rs.find(r => /^(yes|baseline)/i.test(r.before)), withScore = rs.filter(r => r.du != null);
-    const hi = withScore.reduce((a, b) => (!a || b.du > a.du) ? b : a, null);
-    return `<tr><td>${esc(d.slice(5).replace('-', '/'))}</td><td class="n">${rs.length}</td><td class="n">${morning && morning.du != null ? morning.du.toFixed(1) : '–'}</td><td class="n">${hi ? hi.du.toFixed(1) + ' <span class="small">' + esc(hi.time) + '</span>' : '–'}</td></tr>`;
+    const rs = byDay[d], morning = rs.find(r => /^(yes|baseline)/i.test(r.before));
+    const hi = rs.reduce((a, b) => (!a || b[K] > a[K]) ? b : a, null);
+    return `<tr><td>${esc(d.slice(5).replace('-', '/'))}</td><td class="n">${rs.length}</td><td class="n">${morning ? fx(morning[K]) : '–'}</td><td class="n">${hi ? fx(hi[K]) + ' <span class="small">' + esc(hi.time) + '</span>' : '–'}</td></tr>`;
   }).join('') || '<tr><td colspan="4" class="small">No readings</td></tr>';
 }
 new ResizeObserver(() => { if (mode === 'trends') drawTrends(); }).observe($('trendFig'));
@@ -729,7 +755,9 @@ setInterval(renderEatBtn, 30e3);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) renderEatBtn(); });
 $('meal').addEventListener('change', markChanged);
 $('notes').addEventListener('input', markChanged);
-$('beforeFood').addEventListener('change', () => { markChanged(); showMeal(); if (mode === 'everyday' && !$('timerBtn').classList.contains('isset')) everydayTimer(); });
+$('glucose').addEventListener('input', markChanged);
+$('glucoseOnly').addEventListener('click', e => { e.preventDefault(); glucoseOnly(); });
+$('beforeFood').addEventListener('change', () => { markChanged(); showMeal(); if (mode === 'everyday' && !(result && result.glucoseOnly) && !$('timerBtn').classList.contains('isset')) everydayTimer(); });
 function themeIsDark() { const f = document.documentElement.dataset.theme; return f ? f === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
 function showThemeBtn() { $('themeBtn').textContent = themeIsDark() ? '☀️' : '🌙'; }
 try { const th = localStorage.getItem('ggTheme'); if (th) document.documentElement.dataset.theme = th; } catch {}
