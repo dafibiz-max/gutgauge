@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Gut Gauge v1.17 (AIRE 2)</title>
+<title>Gut Gauge v1.18 (AIRE 2)</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { color-scheme:light; --bg:#f6f4ef; --card:#fff; --ink:#1f2328; --muted:#6b6f76; --line:#e2ded6; --accent:#2f6f5e; --warn:#a8551b; --bad:#b3261e;
@@ -78,7 +78,7 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
 </head>
 <body>
 <main>
-  <div class="head"><h1>Gut Gauge <span class="small">v1.17</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
+  <div class="head"><h1>Gut Gauge <span class="small">v1.18</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
   <p class="sub">Your AIRE 2 reader. Numbers are close estimates for now.</p>
 
   <div class="card" id="demoCard" hidden style="border-color:var(--warn)">
@@ -121,13 +121,13 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
     </div>
     <div id="rWarn" class="msg warn"></div>
     <div id="everydayFields">
-      <label for="beforeFood">Before food?</label>
+      <label for="beforeFood">When?</label>
       <select id="beforeFood">
-        <option>Yes (nothing since waking)</option>
-        <option>No (~1 h after a meal)</option>
-        <option>No (~2 h after a meal)</option>
-        <option>No (~3 h after a meal)</option>
-        <option>No</option>
+        <option>Baseline (nothing since waking)</option>
+        <option>~1 h after a meal</option>
+        <option>~2 h after a meal</option>
+        <option>~3 h after a meal</option>
+        <option>Other</option>
       </select>
       <label for="meal" id="mealLbl">Meal</label>
       <select id="meal"><option>Breakfast</option><option>Lunch</option><option>Dinner</option></select>
@@ -285,7 +285,7 @@ const NUS = n => `6e4000${n}-b5a3-f393-e0a9-e50e24dcca9e`;
 const SVC = { ctrl:U('c000'), opts:U('d000'), sens:NUS('00'), batt:U('e000') };
 const CH = { cmd:U('c001'), state:U('c002'), optW:U('d001'), optR:U('d002'),
              base:NUS('07'), final:NUS('0a'), ens:NUS('09') };
-const VERSION = "Gut Gauge v1.17 (2026-12-06)";
+const VERSION = "Gut Gauge v1.18 (2026-12-06)";
 
 const $ = id => document.getElementById(id);
 let forceList = false;
@@ -405,14 +405,14 @@ function showResult() {
 let eatMeal = null;
 function everydayTimer() {
   const bf = $('beforeFood').value, m = $('meal').selectedIndex;
-  if (/^yes/i.test(bf)) { eatMeal = m; eatTimer(); }
+  if (/^(yes|baseline)/i.test(bf)) { eatMeal = m; eatTimer(); }
   else if (/3 h/.test(bf)) { if (m < 2) { eatMeal = m + 1; eatTimer(); } else hideTimer(); }
   else setTimer(60);
 }
 // After the morning baseline: the 1 h timer starts when Dan taps it (when he finishes eating)
 let timerFromTap = false;
 function eatTimer() { setTimer(60); timerFromTap = true; $('timerBtn').textContent = "Done eating – start 1 h timer"; $('nextAt').textContent = ""; }
-function showMeal() { const y = /^yes/i.test($('beforeFood').value); $('meal').hidden = y; $('mealLbl').hidden = y; }
+function showMeal() { const y = /^(yes|baseline)/i.test($('beforeFood').value); $('meal').hidden = y; $('mealLbl').hidden = y; }
 function hideTimer() { $('timerBtn').hidden = true; $('nextAt').textContent = ""; timerDue = null; }
 
 /* ===== Timer hand-off to the phone's Clock app ===== */
@@ -557,7 +557,7 @@ async function save(over) {
   try {
     const d = new Date(rawRecord.time);
     let bf = over ? over.beforeFood : $('beforeFood').value;
-    if (!over && !/^yes/i.test(bf)) { const ml = $('meal').value.toLowerCase(); bf = bf === 'No' ? 'No (after ' + ml + ')' : bf.replace('a meal', ml); }
+    if (!over && !/^(yes|baseline)/i.test(bf)) { const ml = $('meal').value.toLowerCase(); bf = bf === 'Other' ? 'After ' + ml : bf.replace('a meal', ml); }
     const nt = over ? over.notes : $('notes').value.trim();
     rawRecord.beforeFood = bf; rawRecord.notes = nt;
     const body = { token: getCode(), raw: rawRecord, reading: {
@@ -698,7 +698,7 @@ function drawTrends() {
   const byDay = {};
   trendRows.filter(r => r.t >= start).forEach(r => (byDay[r.date] = byDay[r.date] || []).push(r));
   $('dayTable').querySelector('tbody').innerHTML = Object.keys(byDay).sort().reverse().map(d => {
-    const rs = byDay[d], morning = rs.find(r => /^yes/i.test(r.before)), withScore = rs.filter(r => r.du != null);
+    const rs = byDay[d], morning = rs.find(r => /^(yes|baseline)/i.test(r.before)), withScore = rs.filter(r => r.du != null);
     const hi = withScore.reduce((a, b) => (!a || b.du > a.du) ? b : a, null);
     return `<tr><td>${esc(d.slice(5).replace('-', '/'))}</td><td class="n">${rs.length}</td><td class="n">${morning && morning.du != null ? morning.du.toFixed(1) : '–'}</td><td class="n">${hi ? hi.du.toFixed(1) + ' <span class="small">' + esc(hi.time) + '</span>' : '–'}</td></tr>`;
   }).join('') || '<tr><td colspan="4" class="small">No readings</td></tr>';
