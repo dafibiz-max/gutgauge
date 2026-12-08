@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Gut Gauge v1.19.2 (AIRE 2)</title>
+<title>Gut Gauge v1.19.3 (AIRE 2)</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { color-scheme:light; --bg:#f6f4ef; --card:#fff; --ink:#1f2328; --muted:#6b6f76; --line:#e2ded6; --accent:#2f6f5e; --warn:#a8551b; --bad:#b3261e;
@@ -79,7 +79,7 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
 </head>
 <body>
 <main>
-  <div class="head"><h1>Gut Gauge <span class="small">v1.19.2</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
+  <div class="head"><h1>Gut Gauge <span class="small">v1.19.3</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
   <p class="sub">Your AIRE 2 reader. Numbers are close estimates for now.</p>
 
   <div class="card" id="demoCard" hidden style="border-color:var(--warn)">
@@ -290,7 +290,7 @@ const NUS = n => `6e4000${n}-b5a3-f393-e0a9-e50e24dcca9e`;
 const SVC = { ctrl:U('c000'), opts:U('d000'), sens:NUS('00'), batt:U('e000') };
 const CH = { cmd:U('c001'), state:U('c002'), optW:U('d001'), optR:U('d002'),
              base:NUS('07'), final:NUS('0a'), ens:NUS('09') };
-const VERSION = "Gut Gauge v1.19.2 (2026-12-07)";
+const VERSION = "Gut Gauge v1.19.3 (2026-12-08)";
 
 const $ = id => document.getElementById(id);
 let forceList = false;
@@ -406,6 +406,8 @@ function setDefaults() {   // When? / Meal guess for a new reading; glucose box 
     const L = JSON.parse(localStorage.getItem('ggLast') || 'null');
     const NEXT = { 0: 2, 1: 2, 2: 3, 3: 4 };   // baseline / before a meal → 1 h → 2 h → 3 h
     if (L && Date.now() - L.t < 75 * 60e3 && NEXT[L.bf] != null) { bi = NEXT[L.bf]; if (L.bf > 0 || L.tap) mi = L.meal; }
+    // v1.19.3: 20 min to 2 h after a 3 h reading (breakfast or lunch) = before the next meal (Dan's glucose check)
+    else if (L && L.bf === 4 && L.meal < 2 && !L.tap && Date.now() - L.t >= 20 * 60e3 && Date.now() - L.t < 120 * 60e3) { bi = 1; mi = L.meal + 1; }
   } catch {}
   $('beforeFood').selectedIndex = bi;
   $('meal').selectedIndex = mi; showMeal();
