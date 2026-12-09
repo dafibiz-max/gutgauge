@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Gas Gauge v1.20.1 (AIRE 2)</title>
+<title>Gas Gauge v1.20.2 (AIRE 2)</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { color-scheme:light; --bg:#f6f4ef; --card:#fff; --ink:#1f2328; --muted:#6b6f76; --line:#e2ded6; --accent:#2f6f5e; --warn:#a8551b; --bad:#b3261e;
@@ -96,7 +96,7 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
 </head>
 <body>
 <main>
-  <div class="head"><h1>Gas Gauge <span class="small">v1.20.1</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
+  <div class="head"><h1>Gas Gauge <span class="small">v1.20.2</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
   <p class="sub">Your AIRE 2 reader. Numbers are close estimates for now.</p>
 
   <div class="card" id="demoCard" hidden style="border-color:var(--warn)">
@@ -316,7 +316,7 @@ const NUS = n => `6e4000${n}-b5a3-f393-e0a9-e50e24dcca9e`;
 const SVC = { ctrl:U('c000'), opts:U('d000'), sens:NUS('00'), batt:U('e000') };
 const CH = { cmd:U('c001'), state:U('c002'), optW:U('d001'), optR:U('d002'),
              base:NUS('07'), final:NUS('0a'), ens:NUS('09') };
-const VERSION = "Gas Gauge v1.20.1 (2026-12-08)";
+const VERSION = "Gas Gauge v1.20.2 (2026-12-09)";
 
 const $ = id => document.getElementById(id);
 let forceList = false;
@@ -484,11 +484,23 @@ const TKEY = () => DEMO ? 'ggTimerPractice' : 'ggTimerDue';
 function storeTimer(d) { try { localStorage.setItem(TKEY(), String(+d)); } catch {} }
 function storedTimer() { try { const v = +localStorage.getItem(TKEY()); return v > Date.now() ? new Date(v) : null; } catch { return null; } }
 function guessMeal() { const h = new Date().getHours(); return h < 13 ? 0 : (h < 18 ? 1 : 2); }
+// v1.20.2: true from "Done eating" until the 3 h reading is saved (4 h cap); after dinner's 3 h reading, true until the next day
+function afterMeal() {
+  if (DEMO) return false;
+  try {
+    const L = JSON.parse(localStorage.getItem('ggLast') || 'null'); if (!L) return false;
+    const ago = Date.now() - L.t;
+    if ((L.tap || L.bf === 2 || L.bf === 3) && ago < 4 * 3600e3) return true;
+    if (L.bf === 4 && L.meal === 2 && !L.tap && new Date(L.t).toDateString() === new Date().toDateString()) return true;
+  } catch {}
+  return false;
+}
 function renderEatBtn() {
   const b = $('eatBtn');
   if (mode !== 'everyday' || !$('resultCard').hidden || !canTimer()) { b.hidden = true; $('clearRow').hidden = true; return; }
-  b.hidden = false;
   const due = storedTimer();
+  if (!due && afterMeal()) { b.hidden = true; $('clearRow').hidden = true; return; }   // v1.20.2: no "Done eating" while still in the 1-3 h readings, or after dinner's 3 h
+  b.hidden = false;
   $('clearRow').hidden = !due;
   if (due) { b.classList.remove('pending'); b.classList.add('isset'); b.textContent = "Timer set for " + timeStr(due); b.removeAttribute('href'); }
   else { b.classList.remove('isset'); b.classList.add('pending'); b.textContent = "Done eating – start 1 h timer"; b.href = timerHref(DEMO ? 1 : 60 - LEAD); }
