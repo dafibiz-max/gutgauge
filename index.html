@@ -2,20 +2,20 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Gut Gauge v1.19.3 (AIRE 2)</title>
+<title>Gas Gauge v1.20 (AIRE 2)</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { color-scheme:light; --bg:#f6f4ef; --card:#fff; --ink:#1f2328; --muted:#6b6f76; --line:#e2ded6; --accent:#2f6f5e; --warn:#a8551b; --bad:#b3261e;
     --onaccent:#fff; --soft:#e9e6df; --soft2:#f3f1ec; --track:#ece9e2; --next:#eef5f2; --field:#fff; --seg:#efece6; --segon:#1f2328; --segonink:#fff;
-    --grid:#ece8e0; --grid2:#f3f0ea; --gridstrong:#e6e1d8; --refline:#b9b4aa; --mark:#2f6f5e; --tipbg:#1f2328; --tipink:#fff; --stepink:#2f6f5e; }
+    --grid:#ece8e0; --grid2:#f3f0ea; --gridstrong:#e6e1d8; --refline:#b9b4aa; --mark:#2f6f5e; --tipbg:#1f2328; --tipink:#fff; --stepink:#2f6f5e; --meal:#f5ebcd; --water:#dce9f3; }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme=light]) { color-scheme:dark; --bg:#15181b; --card:#1f2327; --ink:#e8e6e1; --muted:#9aa0a6; --line:#33383d; --accent:#2b7663; --warn:#e0a070; --bad:#f08a80;
       --onaccent:#fff; --soft:#2c3136; --soft2:#262b30; --track:#2c3136; --next:#24342f; --field:#171a1d; --seg:#2c3136; --segon:#e8e6e1; --segonink:#15181b;
-      --grid:#2c3136; --grid2:#262b30; --gridstrong:#3a4046; --refline:#6f747a; --mark:#62b7a0; --tipbg:#e8e6e1; --tipink:#15181b; --stepink:#62b7a0; }
+      --grid:#2c3136; --grid2:#262b30; --gridstrong:#3a4046; --refline:#6f747a; --mark:#62b7a0; --tipbg:#e8e6e1; --tipink:#15181b; --stepink:#62b7a0; --meal:#4a3f1c; --water:#1c3a52; }
   }
   :root[data-theme=dark] { color-scheme:dark; --bg:#15181b; --card:#1f2327; --ink:#e8e6e1; --muted:#9aa0a6; --line:#33383d; --accent:#2b7663; --warn:#e0a070; --bad:#f08a80;
       --onaccent:#fff; --soft:#2c3136; --soft2:#262b30; --track:#2c3136; --next:#24342f; --field:#171a1d; --seg:#2c3136; --segon:#e8e6e1; --segonink:#15181b;
-      --grid:#2c3136; --grid2:#262b30; --gridstrong:#3a4046; --refline:#6f747a; --mark:#62b7a0; --tipbg:#e8e6e1; --tipink:#15181b; --stepink:#62b7a0; }
+      --grid:#2c3136; --grid2:#262b30; --gridstrong:#3a4046; --refline:#6f747a; --mark:#62b7a0; --tipbg:#e8e6e1; --tipink:#15181b; --stepink:#62b7a0; --meal:#4a3f1c; --water:#1c3a52; }
   * { box-sizing: border-box; }
   body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
   main { max-width:640px; margin:0 auto; padding:28px 18px 60px; }
@@ -73,13 +73,30 @@
   .linkbtn.pending { box-shadow: inset 0 0 0 2px var(--bad); }
   .linkbtn.isset { opacity:.55; pointer-events:none; }
   #glucoseOnly { color:var(--muted); text-decoration-color:var(--line); text-underline-offset:3px; }
+  /* v1.20 schedule */
+  #schedCard { padding:12px 18px; }
+  #schedNext { font-size:16px; }
+  #schedNext b { font-weight:700; }
+  #schedFold summary { cursor:pointer; color:var(--muted); font-size:14px; margin-top:6px; }
+  #schedTable { margin-top:6px; }
+  #schedTable td { padding:7px 6px; }
+  #schedTable td.ck { width:28px; text-align:center; }
+  #schedTable td.tm { white-space:nowrap; width:1%; }
+  #schedTable input { width:18px; height:18px; accent-color:var(--accent); margin:0; vertical-align:middle; }
+  #schedTable tr.meal td { background:var(--meal); font-weight:600; }
+  #schedTable tr.water td { background:var(--water); font-weight:600; }
+  #schedTable tr.past td { opacity:.45; }
+  #schedTable tr.done td.wh { text-decoration:line-through; }
+  #schedTable tr.nextrow td { font-weight:700; }
+  #schedTable tr.nextrow td.ck { box-shadow: inset 3px 0 0 var(--accent); }
+  #schedNotes p { margin:8px 0 0; }
   [hidden] { display:none !important; }
 body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !important; }
 </style>
 </head>
 <body>
 <main>
-  <div class="head"><h1>Gut Gauge <span class="small">v1.19.3</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
+  <div class="head"><h1>Gas Gauge <span class="small">v1.20</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
   <p class="sub">Your AIRE 2 reader. Numbers are close estimates for now.</p>
 
   <div class="card" id="demoCard" hidden style="border-color:var(--warn)">
@@ -113,6 +130,15 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
     <a id="eatBtn" class="wide linkbtn" hidden style="margin-top:12px">Done eating – start 1 h timer</a>
     <div class="small center" id="clearRow" hidden style="margin-top:6px"><a href="#" id="clearTimer">Clear</a> (after you delete the Clock timer)</div>
     <p class="small center" id="queueMsg"></p>
+  </section>
+
+  <section class="card" id="schedCard" hidden>
+    <div id="schedNext"></div>
+    <details id="schedFold">
+      <summary>Today's schedule</summary>
+      <table id="schedTable"><tbody></tbody></table>
+      <div id="schedNotes" class="small"></div>
+    </details>
   </section>
 
   <section class="card" id="resultCard" hidden>
@@ -158,7 +184,7 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
     </div>
     <div id="trendTitle" class="ttitle"></div>
     <div class="fig" id="trendFig"><svg id="trendSvg" role="img" aria-label="Readings over time"></svg><div id="tip" class="tip" hidden></div></div>
-    <div class="small keyline"><span id="keySrc"><span class="dot fill"></span> FoodMarble app <span class="dot hollow"></span> Gut Gauge (estimate)</span> <span class="dash"></span> <span id="refLabel">4</span></div>
+    <div class="small keyline"><span id="keySrc"><span class="dot fill"></span> FoodMarble app <span class="dot hollow"></span> Gas Gauge (estimate)</span> <span class="dash"></span> <span id="refLabel">4</span></div>
     <div id="trendMsg" class="msg"></div>
     <div id="trendCodeRow" hidden>
       <label for="trendCode">Sheet code</label>
@@ -184,7 +210,7 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
 </main>
 
 <script id="gauge-math">
-/* ===== Gut Gauge math v1 =====
+/* ===== Gas Gauge math v1 =====
    Rebuilt from FoodMarble's own logs (12/4 10:05 PM and 12/5 8:48 AM tests).
    Exact: byte layout, sensor resistances, humidity correction, methane drift + final step.
    Estimated: hydrogen curve shape, methane hydrogen-correction curve, 0-10 score. */
@@ -290,7 +316,7 @@ const NUS = n => `6e4000${n}-b5a3-f393-e0a9-e50e24dcca9e`;
 const SVC = { ctrl:U('c000'), opts:U('d000'), sens:NUS('00'), batt:U('e000') };
 const CH = { cmd:U('c001'), state:U('c002'), optW:U('d001'), optR:U('d002'),
              base:NUS('07'), final:NUS('0a'), ens:NUS('09') };
-const VERSION = "Gut Gauge v1.19.3 (2026-12-08)";
+const VERSION = "Gas Gauge v1.20 (2026-12-08)";
 
 const $ = id => document.getElementById(id);
 let forceList = false;
@@ -484,6 +510,7 @@ function setMode(m) {
   $('mainCard').hidden = m === 'trends'; $('trendsCard').hidden = m !== 'trends';
   $('siboCard').hidden = m !== 'sibo'; $('everydayFields').hidden = m === 'sibo'; $('glucoseOnlyRow').hidden = m === 'sibo';
   $('siboReadBox').hidden = true; $('siboEndBtn').hidden = true;
+  $('schedCard').hidden = m !== 'everyday' || !schedRows.length;
   const home = m === 'sibo' ? $('siboCard') : $('resultCard');
   home.appendChild($('timerBtn')); home.appendChild($('nextAt'));
   $('nextAt').hidden = m === 'sibo'; $('timerBtn').hidden = true;
@@ -584,7 +611,7 @@ async function save(over) {
     const go = !!result.glucoseOnly;
     const body = { token: getCode(), raw: rawRecord, reading: {
       date: dateStr(d), time: timeStr(d), score: go ? '' : result.score, h2: go ? '' : r1(result.h2), ch4: go ? '' : r1(result.ch4),
-      beforeFood: bf, notes: nt, source: go ? "Meter (Gut Gauge)" : "Gut Gauge (estimate)", glucose: gl } };
+      beforeFood: bf, notes: nt, source: go ? "Meter (Gas Gauge)" : "Gas Gauge (estimate)", glucose: gl } };
     if (go) delete body.raw;
     const upd = !!savedBody && !over;
     if (upd) { body.update = true; delete body.raw; }
@@ -651,7 +678,7 @@ function parseRow(r) {   // [Date, Time, Score, H2, CH4, Before food, Notes, Sou
   let h = +m[1] || 0; if (m[3] && /PM/i.test(m[3]) && h < 12) h += 12; if (m[3] && /AM/i.test(m[3]) && h === 12) h = 0;
   const num = v => (v === '' || v == null || isNaN(parseFloat(v))) ? null : parseFloat(v);
   return { t: new Date(y, mo - 1, d, h, +m[2] || 0), date: r[0], time: r[1], score: num(r[2]), h2: num(r[3]), ch4: num(r[4]), du: num(r[3]) == null ? null : num(r[3]) / 5,
-           before: r[5] || '', notes: r[6] || '', est: /gut gauge|marble page/i.test(r[7] || '') && !/meter/i.test(r[7] || ''), gl: num(r[8]) };
+           before: r[5] || '', notes: r[6] || '', est: /g(ut|as) gauge|marble page/i.test(r[7] || '') && !/meter/i.test(r[7] || ''), gl: num(r[8]) };
 }
 async function loadTrends(force) {
   if (trendRows && !force) { drawTrends(); return; }
@@ -719,7 +746,7 @@ function drawTrends() {
       if (p.gl != null) parts.push(`Glucose ${p.gl.toFixed(0)}`);
       if (p.du != null) parts.push(`Davis ${p.du.toFixed(1)} · H₂ ${p.h2.toFixed(1)} · CH₄ ${p.ch4 == null ? '–' : p.ch4.toFixed(1)}`);
       tip.innerHTML = `<b>${esc(p.date.slice(5).replace('-', '/'))} ${esc(p.time)}</b><br>` + parts.join('<br>') +
-        (p.before ? `<br>${esc(p.before)}` : '') + (p.est && trendMetric !== 'gl' ? '<br>Gut Gauge (estimate)' : '');
+        (p.before ? `<br>${esc(p.before)}` : '') + (p.est && trendMetric !== 'gl' ? '<br>Gas Gauge (estimate)' : '');
       tip.style.left = c.getAttribute('cx') + 'px'; tip.style.top = c.getAttribute('cy') + 'px'; tip.hidden = false; };
     c.addEventListener('mouseenter', show); c.addEventListener('click', show); c.addEventListener('mouseleave', () => tip.hidden = true);
   });
@@ -771,6 +798,63 @@ showThemeBtn();
 $('themeBtn').onclick = () => { const th = themeIsDark() ? 'light' : 'dark'; document.documentElement.dataset.theme = th; try { localStorage.setItem('ggTheme', th); } catch {} showThemeBtn(); if (mode === 'trends') drawTrends(); };
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', showThemeBtn);
 
+/* ===== v1.20 schedule (Schedule tab in the sheet; Dan edits it there) ===== */
+let schedRows = [];
+try { schedRows = JSON.parse(localStorage.getItem('ggSched') || '[]'); } catch { schedRows = []; }
+const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+function schedTimes(t) {   // "8:30–9:00 AM" -> [start, end] in minutes; "9:00 PM" -> [m, m]
+  const ms = [...String(t).matchAll(/(\d{1,2}):(\d{2})\s*([AP]M)?/gi)];
+  if (!ms.length) return null;
+  const last = (ms[ms.length - 1][3] || '').toUpperCase();
+  const mins = x => { let h = +x[1] % 12; const ap = (x[3] || last).toUpperCase(); if (ap === 'PM') h += 12; return h * 60 + +x[2]; };
+  const a = mins(ms[0]), b = mins(ms[ms.length - 1]);
+  return [a, Math.max(a, b)];
+}
+function schedChecks() {
+  try { const c = JSON.parse(localStorage.getItem('ggSchedDone') || 'null'); return c && c.day === ymd(new Date()) ? c.keys : []; } catch { return []; }
+}
+function setSchedChecks(keys) { try { localStorage.setItem('ggSchedDone', JSON.stringify({ day: ymd(new Date()), keys })); } catch {} }
+function renderSched() {
+  const card = $('schedCard');
+  if (!schedRows.length) { card.hidden = true; return; }
+  card.hidden = mode !== 'everyday';
+  const now = new Date(), nowM = now.getHours() * 60 + now.getMinutes(), done = schedChecks();
+  const items = schedRows.filter(r => (r[2] || '').toLowerCase() !== 'note' && schedTimes(r[0]));
+  const key = r => r[0] + '|' + r[1];
+  let next = null;
+  for (const r of items) { const [, end] = schedTimes(r[0]); if (end + 5 >= nowM && !done.includes(key(r))) { next = r; break; } }
+  if (next) {
+    const [st] = schedTimes(next[0]);
+    $('schedNext').innerHTML = (st <= nowM ? 'Now: ' : 'Next: ') + '<b>' + esc(next[0]) + '</b> · ' + esc(next[1]);
+  } else {
+    $('schedNext').innerHTML = items.length ? 'Done for today. Tomorrow starts <b>' + esc(items[0][0]) + '</b> · ' + esc(items[0][1]) : '';
+  }
+  const tb = $('schedTable').tBodies[0]; tb.innerHTML = '';
+  for (const r of items) {
+    const [, end] = schedTimes(r[0]), k = key(r), kind = (r[2] || '').toLowerCase(), tr = document.createElement('tr');
+    if (kind === 'meal' || kind === 'water') tr.classList.add(kind);
+    if (done.includes(k)) tr.classList.add('done');
+    if (r === next) tr.classList.add('nextrow'); else if (end + 5 < nowM || done.includes(k)) tr.classList.add('past');
+    tr.innerHTML = '<td class="ck"><input type="checkbox"' + (done.includes(k) ? ' checked' : '') + '></td><td class="tm">' + esc(r[0]) + '</td><td class="wh">' + esc(r[1]) + '</td>';
+    tr.querySelector('input').onchange = e => { const d = schedChecks().filter(x => x !== k); if (e.target.checked) d.push(k); setSchedChecks(d); renderSched(); };
+    tb.appendChild(tr);
+  }
+  $('schedNotes').innerHTML = schedRows.filter(r => (r[2] || '').toLowerCase() === 'note').map(r => '<p>' + esc(r[1]) + '</p>').join('');
+}
+let schedFetched = 0;
+async function loadSched() {
+  const code = getCode();
+  if (!code || DEMO) { renderSched(); return; }
+  try {
+    const res = await fetch(SHEET_URL + "?token=" + encodeURIComponent(code) + "&what=schedule");
+    const out = await res.json();
+    if (out.ok && Array.isArray(out.rows)) { schedRows = out.rows; schedFetched = Date.now(); try { localStorage.setItem('ggSched', JSON.stringify(schedRows)); } catch {} }
+  } catch {}
+  renderSched();
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (Date.now() - schedFetched > 10 * 60000) loadSched(); else renderSched(); } });
+setInterval(renderSched, 60000);
+
 $('connectBtn').onclick = connect;
 $('modeTrends').onclick = () => setMode('trends');
 $('rangeSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; trendRange = +b.dataset.r; [...$('rangeSeg').children].forEach(x => x.classList.toggle('on', x === b)); drawTrends(); };
@@ -792,7 +876,7 @@ try { const lm = localStorage.getItem('marbleMode'); if (lm === 'sibo' || lm ===
 renderEatBtn();
 $('stopBtn').onclick = stop;
 $('saveBtn').onclick = () => save();
-showQ(); flushQ();
+showQ(); flushQ(); renderSched(); loadSched();
 if ('serviceWorker' in navigator && location.protocol === 'https:') { try { navigator.serviceWorker.register('sw.js'); } catch {} }   // lets the page open with no internet
 </script>
 </body>
