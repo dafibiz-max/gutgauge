@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Gas Gauge v1.20 (AIRE 2)</title>
+<title>Gas Gauge v1.20.1 (AIRE 2)</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { color-scheme:light; --bg:#f6f4ef; --card:#fff; --ink:#1f2328; --muted:#6b6f76; --line:#e2ded6; --accent:#2f6f5e; --warn:#a8551b; --bad:#b3261e;
@@ -96,7 +96,7 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
 </head>
 <body>
 <main>
-  <div class="head"><h1>Gas Gauge <span class="small">v1.20</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
+  <div class="head"><h1>Gas Gauge <span class="small">v1.20.1</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
   <p class="sub">Your AIRE 2 reader. Numbers are close estimates for now.</p>
 
   <div class="card" id="demoCard" hidden style="border-color:var(--warn)">
@@ -316,7 +316,7 @@ const NUS = n => `6e4000${n}-b5a3-f393-e0a9-e50e24dcca9e`;
 const SVC = { ctrl:U('c000'), opts:U('d000'), sens:NUS('00'), batt:U('e000') };
 const CH = { cmd:U('c001'), state:U('c002'), optW:U('d001'), optR:U('d002'),
              base:NUS('07'), final:NUS('0a'), ens:NUS('09') };
-const VERSION = "Gas Gauge v1.20 (2026-12-08)";
+const VERSION = "Gas Gauge v1.20.1 (2026-12-08)";
 
 const $ = id => document.getElementById(id);
 let forceList = false;
@@ -447,15 +447,16 @@ function glucoseOnly() {   // log a meter number without blowing
 
 // Everyday: 1 h timer after the 1 h and 2 h readings; "Done eating" after the baseline and after the 3 h reading (next meal; none after dinner)
 let eatMeal = null;
+const LEAD = 3;   // v1.20.1: alarms go off 3 min early (2 min warm-up + 1 min to grab the AIRE 2), so the blow lands on time
 function everydayTimer() {
   const bf = $('beforeFood').value, m = $('meal').selectedIndex;
   if (/^(yes|baseline|before)/i.test(bf)) { eatMeal = m; eatTimer(); }
   else if (/3 h/.test(bf)) { if (m < 2) { eatMeal = m + 1; eatTimer(); } else hideTimer(); }
-  else setTimer(60);
+  else setTimer(60 - LEAD);
 }
 // After the morning baseline: the 1 h timer starts when Dan taps it (when he finishes eating)
 let timerFromTap = false;
-function eatTimer() { setTimer(60); timerFromTap = true; $('timerBtn').textContent = "Done eating – start 1 h timer"; $('nextAt').textContent = ""; }
+function eatTimer() { setTimer(60 - LEAD); timerFromTap = true; $('timerBtn').textContent = "Done eating – start 1 h timer"; $('nextAt').textContent = ""; }
 function showMeal() { const y = /^(yes|baseline)/i.test($('beforeFood').value); $('meal').hidden = y; $('mealLbl').hidden = y; }
 function hideTimer() { $('timerBtn').hidden = true; $('nextAt').textContent = ""; timerDue = null; }
 
@@ -490,7 +491,7 @@ function renderEatBtn() {
   const due = storedTimer();
   $('clearRow').hidden = !due;
   if (due) { b.classList.remove('pending'); b.classList.add('isset'); b.textContent = "Timer set for " + timeStr(due); b.removeAttribute('href'); }
-  else { b.classList.remove('isset'); b.classList.add('pending'); b.textContent = "Done eating – start 1 h timer"; b.href = timerHref(DEMO ? 1 : 60); }
+  else { b.classList.remove('isset'); b.classList.add('pending'); b.textContent = "Done eating – start 1 h timer"; b.href = timerHref(DEMO ? 1 : 60 - LEAD); }
 }
 
 /* ===== SIBO test (Dr. Davis, Super Gut ch. 8 + Dan's guide) =====
@@ -566,7 +567,7 @@ function siboReading() {
   }
   saveSibo(); renderSibo();
   const next = nextDue();
-  if (sibo.inulinAt && next) setTimer(0, next); else hideTimer();   // no timer after the baseline; inulin button starts it
+  if (sibo.inulinAt && next) setTimer(0, DEMO ? next : new Date(+next - LEAD * 60000)); else hideTimer();   // no timer after the baseline; inulin button starts it
   save({ beforeFood: "SIBO test", notes: note });
 }
 
@@ -764,7 +765,7 @@ new ResizeObserver(() => { if (mode === 'trends') drawTrends(); }).observe($('tr
 
 $('timerBtn').addEventListener('click', () => setTimeout(() => {
   if (timerFromTap) {   // counts from now; next reading defaults to "1 h after"
-    timerDue = new Date(Date.now() + (DEMO ? 60e3 : 60 * 60e3));
+    timerDue = new Date(Date.now() + (DEMO ? 60e3 : (60 - LEAD) * 60e3));
     if (!DEMO) { try { localStorage.setItem('ggLast', JSON.stringify({ t: Date.now(), bf: 0, meal: eatMeal == null ? $('meal').selectedIndex : eatMeal, tap: true })); } catch {} }
   }
   if (timerDue) storeTimer(timerDue);
@@ -773,7 +774,7 @@ $('timerBtn').addEventListener('click', () => setTimeout(() => {
 }, 300));
 $('eatBtn').addEventListener('click', () => setTimeout(() => {
   if (storedTimer()) return;
-  storeTimer(new Date(Date.now() + (DEMO ? 60e3 : 60 * 60e3)));
+  storeTimer(new Date(Date.now() + (DEMO ? 60e3 : (60 - LEAD) * 60e3)));
   if (!DEMO) { try { localStorage.setItem('ggLast', JSON.stringify({ t: Date.now(), bf: 0, meal: guessMeal(), tap: true })); } catch {} }
   renderEatBtn();
 }, 300));
@@ -870,7 +871,7 @@ function fakeReading(high) {
 }
 if (DEMO) { document.body.classList.add('demo'); $('demoCard').hidden = false; $('demoLow').onclick = () => fakeReading(false); $('demoHigh').onclick = () => fakeReading(true); }
 $('modeSibo').onclick = () => setMode('sibo');
-$('inulinBtn').onclick = () => { sibo.inulinAt = Date.now(); saveSibo(); renderSibo(); setTimer(30); $('resultCard').hidden = true; setStage("Ready", "", 0); };
+$('inulinBtn').onclick = () => { sibo.inulinAt = Date.now(); saveSibo(); renderSibo(); setTimer(DEMO ? 30 : 30 - LEAD); $('resultCard').hidden = true; setStage("Ready", "", 0); };
 $('siboEndBtn').onclick = () => { if (sibo && !sibo.done) { sibo.done = true; saveSibo(); } sibo = null; try { localStorage.removeItem(SIBO_KEY); } catch {} renderSibo(); $('resultCard').hidden = true; $('timerBtn').hidden = true; setStage("Ready", "", 0); };
 try { const lm = localStorage.getItem('marbleMode'); if (lm === 'sibo' || lm === 'trends') setMode(lm); } catch {}
 renderEatBtn();
