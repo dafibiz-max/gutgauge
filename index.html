@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Gas Gauge v1.20.2 (AIRE 2)</title>
+<title>Gas Gauge v1.20.3 (AIRE 2)</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { color-scheme:light; --bg:#f6f4ef; --card:#fff; --ink:#1f2328; --muted:#6b6f76; --line:#e2ded6; --accent:#2f6f5e; --warn:#a8551b; --bad:#b3261e;
@@ -96,7 +96,7 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
 </head>
 <body>
 <main>
-  <div class="head"><h1>Gas Gauge <span class="small">v1.20.2</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
+  <div class="head"><h1>Gas Gauge <span class="small">v1.20.3</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
   <p class="sub">Your AIRE 2 reader. Numbers are close estimates for now.</p>
 
   <div class="card" id="demoCard" hidden style="border-color:var(--warn)">
@@ -316,7 +316,7 @@ const NUS = n => `6e4000${n}-b5a3-f393-e0a9-e50e24dcca9e`;
 const SVC = { ctrl:U('c000'), opts:U('d000'), sens:NUS('00'), batt:U('e000') };
 const CH = { cmd:U('c001'), state:U('c002'), optW:U('d001'), optR:U('d002'),
              base:NUS('07'), final:NUS('0a'), ens:NUS('09') };
-const VERSION = "Gas Gauge v1.20.2 (2026-12-09)";
+const VERSION = "Gas Gauge v1.20.3 (2026-12-09)";
 
 const $ = id => document.getElementById(id);
 let forceList = false;
@@ -492,8 +492,17 @@ function afterMeal() {
     const ago = Date.now() - L.t;
     if ((L.tap || L.bf === 2 || L.bf === 3) && ago < 4 * 3600e3) return true;
     if (L.bf === 4 && L.meal === 2 && !L.tap && new Date(L.t).toDateString() === new Date().toDateString()) return true;
+    // v1.20.3: after breakfast's or lunch's 3 h reading, stay hidden until the next meal's start time on the Schedule tab
+    if (L.bf === 4 && L.meal < 2 && !L.tap && new Date(L.t).toDateString() === new Date().toDateString()) {
+      const st = mealStart(L.meal + 1), n = new Date();
+      if (st != null && n.getHours() * 60 + n.getMinutes() < st) return true;
+    }
   } catch {}
   return false;
+}
+// v1.20.3: start time (minutes) of meal i (0 breakfast, 1 lunch, 2 dinner) = the i-th "meal" row on the Schedule tab; null if not there
+function mealStart(i) {
+  try { const ms = schedRows.filter(r => (r[2] || '').toLowerCase() === 'meal' && schedTimes(r[0])); return ms[i] ? schedTimes(ms[i][0])[0] : null; } catch { return null; }
 }
 function renderEatBtn() {
   const b = $('eatBtn');
