@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Gas Gauge v1.21.0 (AIRE 2)</title>
+<title>Gas Gauge v1.22.0 (AIRE 2)</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { color-scheme:light; --bg:#f6f4ef; --card:#fff; --ink:#1f2328; --muted:#6b6f76; --line:#e2ded6; --accent:#2f6f5e; --warn:#a8551b; --bad:#b3261e;
@@ -72,17 +72,21 @@
   .themebtn { padding:6px 10px; font-size:16px; }
   .linkbtn.pending { box-shadow: inset 0 0 0 2px var(--bad); }
   .linkbtn.isset { opacity:.55; pointer-events:none; }
-  #glucoseOnly { color:var(--muted); text-decoration-color:var(--line); text-underline-offset:3px; }
+  #glucoseOnly { margin-top:10px; }   /* v1.22: big button */
   /* v1.20 schedule */
   #schedCard { padding:12px 18px; }
   #schedNext { font-size:16px; }
   #schedNext b { font-weight:700; }
-  #schedFold summary { cursor:pointer; color:var(--muted); font-size:14px; margin-top:6px; }
+  #schedFold summary { cursor:pointer; list-style:none; display:flex; justify-content:space-between; align-items:center; margin-top:10px; padding:14px 16px; border-radius:8px; background:var(--soft); color:var(--ink); font-weight:600; font-size:16px; -webkit-tap-highlight-color:transparent; }
+  #schedFold summary::-webkit-details-marker { display:none; }
+  #schedFold summary::after { content:"▸"; font-size:18px; }
+  #schedFold[open] summary::after { content:"▾"; }
   #schedTable { margin-top:6px; }
-  #schedTable td { padding:7px 6px; }
-  #schedTable td.ck { width:28px; text-align:center; }
+  #schedTable tr { cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  #schedTable td { padding:13px 8px; }
+  #schedTable td.ck { width:36px; text-align:center; }
   #schedTable td.tm { white-space:nowrap; width:1%; }
-  #schedTable input { width:18px; height:18px; accent-color:var(--accent); margin:0; vertical-align:middle; }
+  #schedTable input { width:26px; height:26px; accent-color:var(--accent); margin:0; vertical-align:middle; }
   #schedTable tr.meal td { background:var(--meal); font-weight:600; }
   #schedTable tr.water td { background:var(--water); font-weight:600; }
   #schedTable tr.past td { opacity:.45; }
@@ -96,7 +100,7 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
 </head>
 <body>
 <main>
-  <div class="head"><h1>Gas Gauge <span class="small">v1.21.0</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
+  <div class="head"><h1>Gas Gauge <span class="small">v1.22.0</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
   <p class="sub">Your AIRE 2 reader. Numbers are close estimates for now.</p>
 
   <div class="card" id="demoCard" hidden style="border-color:var(--warn)">
@@ -122,7 +126,7 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
     </div>
     <button id="connectBtn" class="wide">Start reading</button>
     <button id="stopBtn" class="secondary wide" hidden>Stop</button>
-    <p class="small center" id="glucoseOnlyRow"><a href="#" id="glucoseOnly">Glucose only (no breath reading)</a></p>
+    <div id="glucoseOnlyRow"><button id="glucoseOnly" class="secondary wide">Glucose only</button></div>
     <p class="small help" id="connHelp">Close FoodMarble's app. Then press the AIRE 2 button.</p>
     <div id="stage">Ready</div>
     <div id="stageHint"></div>
@@ -316,7 +320,7 @@ const NUS = n => `6e4000${n}-b5a3-f393-e0a9-e50e24dcca9e`;
 const SVC = { ctrl:U('c000'), opts:U('d000'), sens:NUS('00'), batt:U('e000') };
 const CH = { cmd:U('c001'), state:U('c002'), optW:U('d001'), optR:U('d002'),
              base:NUS('07'), final:NUS('0a'), ens:NUS('09') };
-const VERSION = "Gas Gauge v1.21.0 (2026-12-11)";
+const VERSION = "Gas Gauge v1.22.0 (2026-12-12)";
 
 const $ = id => document.getElementById(id);
 let forceList = false;
@@ -881,6 +885,7 @@ function renderSched() {
     if (r === next) tr.classList.add('nextrow'); else if (end + 5 < nowM || done.includes(k)) tr.classList.add('past');
     tr.innerHTML = '<td class="ck"><input type="checkbox"' + (done.includes(k) ? ' checked' : '') + '></td><td class="tm">' + esc(r[0]) + '</td><td class="wh">' + esc(r[1]) + '</td>';
     tr.querySelector('input').onchange = e => { const d = schedChecks().filter(x => x !== k); if (e.target.checked) d.push(k); setSchedChecks(d); renderSched(); };
+    tr.onclick = e => { if (e.target.tagName === 'INPUT') return; const cb = tr.querySelector('input'); cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')); };   // v1.22: tap anywhere on the row
     tb.appendChild(tr);
   }
   $('schedNotes').innerHTML = schedRows.filter(r => (r[2] || '').toLowerCase() === 'note').map(r => '<p>' + esc(r[1]) + '</p>').join('');
