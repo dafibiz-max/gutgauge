@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Gas Gauge v1.20.4 (AIRE 2)</title>
+<title>Gas Gauge v1.21.0 (AIRE 2)</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { color-scheme:light; --bg:#f6f4ef; --card:#fff; --ink:#1f2328; --muted:#6b6f76; --line:#e2ded6; --accent:#2f6f5e; --warn:#a8551b; --bad:#b3261e;
@@ -96,7 +96,7 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
 </head>
 <body>
 <main>
-  <div class="head"><h1>Gas Gauge <span class="small">v1.20.4</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
+  <div class="head"><h1>Gas Gauge <span class="small">v1.21.0</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
   <p class="sub">Your AIRE 2 reader. Numbers are close estimates for now.</p>
 
   <div class="card" id="demoCard" hidden style="border-color:var(--warn)">
@@ -316,10 +316,12 @@ const NUS = n => `6e4000${n}-b5a3-f393-e0a9-e50e24dcca9e`;
 const SVC = { ctrl:U('c000'), opts:U('d000'), sens:NUS('00'), batt:U('e000') };
 const CH = { cmd:U('c001'), state:U('c002'), optW:U('d001'), optR:U('d002'),
              base:NUS('07'), final:NUS('0a'), ens:NUS('09') };
-const VERSION = "Gas Gauge v1.20.4 (2026-12-09)";
+const VERSION = "Gas Gauge v1.21.0 (2026-12-11)";
 
 const $ = id => document.getElementById(id);
 let forceList = false;
+let resumeWanted = false, awayWarm = false;   // v1.21: link dropped while away during warm-up; reconnect on return
+let rawResume = null;
 let dev, chars = {}, baseSnap = null, ensBase = null, done = false, lastState = -1, result = null, rawRecord = null;
 
 function setStage(text, hint = "", pct = null) {
@@ -333,7 +335,7 @@ async function connect() {
   if (DEMO) return;
   if (!navigator.bluetooth) { setStage("This browser can't use Bluetooth", "Open this page in Chrome on the Mac."); return; }
   try { if (navigator.bluetooth.getAvailability && !(await navigator.bluetooth.getAvailability())) { setStage("Turn on Bluetooth", "", 0); return; } } catch {}
-  done = false; baseSnap = null; ensBase = null; lastState = -1; result = null;
+  awayWarm = false; done = false; baseSnap = null; ensBase = null; lastState = -1; result = null;
   $('resultCard').hidden = true; $('saveMsg').textContent = "";
   try {
     dev = null;
@@ -362,14 +364,19 @@ async function connect() {
     chars.final = await s.sens.getCharacteristic(CH.final);
     chars.ens = await s.sens.getCharacteristic(CH.ens);
 
-    await write(chars.optW, [0x20, 0xff]);            // start (same as FoodMarble's app)
+    // v1.21: if the device is still warming up (or warm) from before, don't send "start" (that restarts the warm-up)
+    let st0 = -1; try { st0 = (await chars.state.readValue()).getUint8(0); } catch {}
+    const resuming = st0 >= 0x03 && st0 <= 0x09;
+    rawResume = { st0, resuming };
+    if (!resuming) await write(chars.optW, [0x20, 0xff]);   // start (same as FoodMarble's app)
     chars.state.addEventListener('characteristicvaluechanged', e => onState(e.target.value));
     await chars.state.startNotifications();
     await write(chars.optW, [0x12]); await chars.optR.readValue();
     await write(chars.optW, [0x13]); await chars.optR.readValue();
 
     $('connectBtn').disabled = true; $('stopBtn').hidden = false;
-    setStage("Warming up", "About 1½ minutes.", 5);
+    if (resuming) { try { await onState(await chars.state.readValue()); } catch {} }
+    else setStage("Warming up", "About 1½ minutes. Stay on this screen.", 5);
   } catch (e) {
     if (/adapter|bluetooth.*(off|not available|unavailable)/i.test(e.message || '')) setStage("Turn on Bluetooth", "", 0);
     else if (e.name === 'NotFoundError') setStage("Not connected", "No device picked.");
@@ -382,7 +389,7 @@ async function onState(dv) {
   const st = dv.getUint8(0);
   if (st === lastState) return; lastState = st;
   try {
-    if (st < 0x09) setStage("Warming up", "About 1½ minutes.", 5 + st*11);
+    if (st < 0x09) setStage("Warming up", "About 1½ minutes. Stay on this screen.", 5 + st*11);
     else if (st === 0x09) setStage("Ready: press and hold the AIRE 2 button", "", 100);
     else if (st === 0x0a) setStage("Hold your breath (3 sec)", "Don't breathe in. Blow gently 5 sec at the strong pulse.", 100);
     else if (st === 0x0b) {
@@ -404,7 +411,7 @@ async function finish() {
   }
   const base = baseSnap || parseSnapshot(await chars.base.readValue());
   result = compute(base, final, ens);
-  rawRecord = { time:new Date().toISOString(), page:VERSION, base, final, ensRaw:ens.raw, result };
+  rawRecord = { time:new Date().toISOString(), page:VERSION, resume:rawResume, base, final, ensRaw:ens.raw, result };
   showResult();
   try { await write(chars.cmd, [result.deviceScore]); await write(chars.optW, [0x20, 0xff]); } catch {}
   setStage("Done", "The device will turn itself off.", 100);
@@ -592,9 +599,24 @@ function siboReading() {
   save({ beforeFood: "SIBO test", notes: note });
 }
 
-function onDisconnect() { if (!done && $('stage').textContent !== "Couldn't reach the AIRE 2") setStage("Device disconnected", "Turn it on and try again.", 0); cleanup(); }
+function onDisconnect() {
+  if (!done && (document.hidden || awayWarm) && lastState >= 0 && lastState <= 0x09) {   // v1.21
+    awayWarm = false; setStage("Reconnecting…", "", 3); cleanup();
+    if (document.hidden) resumeWanted = true; else setTimeout(connect, 300);
+    return;
+  }
+  if (!done && $('stage').textContent !== "Couldn't reach the AIRE 2") setStage("Device disconnected", "Turn it on and try again.", 0); cleanup();
+}
+// v1.21: back on the page after the link dropped during warm-up: reconnect by itself (remembered device, no picker)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (!done && !$('stopBtn').hidden && lastState >= 0 && lastState <= 0x09) awayWarm = true; return; }
+  if (!resumeWanted) return;
+  resumeWanted = false;
+  if (navigator.bluetooth && navigator.bluetooth.getDevices) connect();
+  else setStage("Device disconnected", "Tap Start reading to connect again.", 0);
+});
 function cleanup() { $('connectBtn').disabled = false; $('stopBtn').hidden = true; }
-async function stop() { try { await write(chars.cmd, [0xff]); } catch {} try { dev.gatt.disconnect(); } catch {} cleanup(); setStage("Stopped", "", 0); }
+async function stop() { resumeWanted = false; try { await write(chars.cmd, [0xff]); } catch {} try { dev.gatt.disconnect(); } catch {} cleanup(); setStage("Stopped", "", 0); }
 
 /* ===== Saving to the "AIRE readings" Google Sheet ===== */
 const SHEET_URL = "https://script.google.com/macros/s/AKfycbwUszjijHF_kFnm46ZNcGoxy2CatcnMAC7mMQGXEMDv_0josfdOKZHdvBHuG644MHuj/exec";
