@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Gas Gauge v1.23.0 (AIRE 2)</title>
+<title>Gas Gauge v1.24.0 (AIRE 2)</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { color-scheme:light; --bg:#f6f4ef; --card:#fff; --ink:#1f2328; --muted:#6b6f76; --line:#e2ded6; --accent:#2f6f5e; --warn:#a8551b; --bad:#b3261e;
@@ -94,13 +94,14 @@
   #schedTable tr.nextrow td { font-weight:700; }
   #schedTable tr.nextrow td.ck { box-shadow: inset 3px 0 0 var(--accent); }
   #schedNotes p { margin:8px 0 0; }
+  #todayTable td.hi { color:var(--bad); font-weight:700; }   /* v1.24 */
   [hidden] { display:none !important; }
 body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !important; }
 </style>
 </head>
 <body>
 <main>
-  <div class="head"><h1>Gas Gauge <span class="small">v1.23.0</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
+  <div class="head"><h1>Gas Gauge <span class="small">v1.24.0</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
   <p class="sub">Your AIRE 2 reader. Numbers are close estimates for now.</p>
 
   <div class="card" id="demoCard" hidden style="border-color:var(--warn)">
@@ -182,6 +183,16 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
     <a id="timerBtn" class="wide linkbtn" hidden>Set timer</a>
     <div class="small center" id="nextAt"></div>
   </section>
+
+  <!-- v1.24: today's readings on the Everyday tab (from the sheet) -->
+  <details class="card fold" id="todayBox" hidden open>
+    <summary>Readings so far</summary>
+    <table id="todayTable">
+      <thead><tr><th>Time</th><th>When</th><th class="n">Davis</th><th class="n">Methane</th><th class="n">Glucose</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="small" id="todayMsg" hidden></p>
+  </details>
 
   <section class="card" id="trendsCard" hidden>
     <div class="seg" id="rangeSeg">
@@ -324,7 +335,7 @@ const NUS = n => `6e4000${n}-b5a3-f393-e0a9-e50e24dcca9e`;
 const SVC = { ctrl:U('c000'), opts:U('d000'), sens:NUS('00'), batt:U('e000') };
 const CH = { cmd:U('c001'), state:U('c002'), optW:U('d001'), optR:U('d002'),
              base:NUS('07'), final:NUS('0a'), ens:NUS('09') };
-const VERSION = "Gas Gauge v1.23.0 (2026-12-12)";
+const VERSION = "Gas Gauge v1.24.0 (2026-12-19)";
 
 const $ = id => document.getElementById(id);
 let forceList = false;
@@ -548,6 +559,7 @@ function setMode(m) {
   $('siboCard').hidden = m !== 'sibo'; $('everydayFields').hidden = m === 'sibo'; $('glucoseOnlyRow').hidden = m === 'sibo';
   $('siboReadBox').hidden = true; $('siboEndBtn').hidden = true;
   $('schedCard').hidden = m !== 'everyday' || !schedRows.length;
+  renderToday();
   const home = m === 'sibo' ? $('siboCard') : $('resultCard');
   home.appendChild($('timerBtn')); home.appendChild($('nextAt'));
   $('nextAt').hidden = m === 'sibo'; $('timerBtn').hidden = true;
@@ -675,14 +687,14 @@ async function save(over) {
     if (getQ().length) out = { queued: true };            // older readings still waiting: keep them in order
     else { try { out = await send(body); } catch (netErr) { out = { queued: true }; } }
     if (out.queued) {
-      const q = getQ(); q.push(body); setQ(q); showQ(); if (!over) savedBody = body; $('saveBtn').textContent = "Save to sheet";
+      const q = getQ(); q.push(body); setQ(q); showQ(); renderToday(); if (!over) savedBody = body; $('saveBtn').textContent = "Save to sheet";
       if (!over) { try { localStorage.setItem('ggLast', JSON.stringify({ t: Date.now(), bf: $('beforeFood').selectedIndex, meal: $('meal').selectedIndex })); } catch {} }
       $('saveMsg').className = "msg warn"; $('saveMsg').textContent = "No internet: kept on this phone. It goes to the sheet when you're back online.";
       flushQ(); return;
     }
     if (!out.ok) { if (out.error === 'bad code') { setCode(''); $('codeRow').hidden = false; } throw new Error(out.error === 'bad code' ? "wrong sheet code" : (out.error || "the sheet said no")); }
     $('codeRow').hidden = true;
-    trendRows = null;
+    trendRows = null; loadToday();
     if (!over) { try { localStorage.setItem('ggLast', JSON.stringify({ t: Date.now(), bf: $('beforeFood').selectedIndex, meal: $('meal').selectedIndex })); } catch {} }
     if (!over) savedBody = body; $('saveBtn').textContent = "Save to sheet";
     $('saveMsg').className = "msg ok"; $('saveMsg').textContent = upd ? "Changes saved to the sheet." : "Saved to the AIRE readings sheet.";
@@ -714,7 +726,7 @@ async function flushQ() {
       q.shift(); setQ(q); sent++;
     }
     showQ();
-    if (sent) { trendRows = null; if (/kept on this phone/.test($('saveMsg').textContent) && !getQ().length) { $('saveMsg').className = "msg ok"; $('saveMsg').textContent = "Back online: sent to the sheet."; } }
+    if (sent) { trendRows = null; loadToday(); if (/kept on this phone/.test($('saveMsg').textContent) && !getQ().length) { $('saveMsg').className = "msg ok"; $('saveMsg').textContent = "Back online: sent to the sheet."; } }
   } finally { flushing = false; }
 }
 window.addEventListener('online', flushQ);
@@ -909,6 +921,41 @@ async function loadSched() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (Date.now() - schedFetched > 10 * 60000) loadSched(); else renderSched(); } });
 setInterval(renderSched, 60000);
 
+/* ===== v1.24: "Readings so far" on the Everyday tab (today's rows from the sheet + any still waiting on this phone) ===== */
+let todayRaw = [], todayFetched = 0, todaySeq = 0;
+try { todayRaw = DEMO ? [] : JSON.parse(localStorage.getItem('ggToday') || '[]'); } catch { todayRaw = []; }
+if (!Array.isArray(todayRaw)) todayRaw = [];
+function whenText(r) {
+  const m = /(\d+) min after inulin/.exec(r.notes);
+  if (/^sibo/i.test(r.before)) return m ? m[1] + ' min after inulin' : 'SIBO test baseline';
+  return /^(yes|baseline)/i.test(r.before) ? 'Waking' : r.before.replace(/^No \((.*)\)$/, '$1');
+}
+function renderToday() {
+  const day = dateStr(new Date());
+  const waiting = DEMO ? [] : getQ().map(b => b.reading).map(x => [x.date, x.time, x.score, x.h2, x.ch4, x.beforeFood, x.notes, x.source, x.glucose]);
+  const seen = new Set(waiting.map(x => x[0] + x[1]));   // a waiting change replaces the sheet's copy
+  const rows = todayRaw.filter(x => !seen.has(x[0] + x[1])).concat(waiting).filter(x => x[0] === day).map(parseRow).sort((a, b) => a.t - b.t);
+  $('todayBox').hidden = mode !== 'everyday' || !rows.length;
+  $('todayTable').querySelector('tbody').innerHTML = rows.map(r =>
+    `<tr><td style="white-space:nowrap">${esc(r.time)}</td><td>${esc(whenText(r))}</td><td class="n${r.du != null && r.du > 4 ? ' hi' : ''}">${r.du == null ? '' : r.du.toFixed(1)}</td><td class="n${r.ch4 != null && r.ch4 >= 10 ? ' hi' : ''}">${r.ch4 == null ? '' : r.ch4.toFixed(1)}</td><td class="n">${r.gl == null ? '' : r.gl.toFixed(0)}</td></tr>`).join('');
+}
+async function loadToday() {
+  const code = getCode();
+  if (!code || DEMO) { renderToday(); return; }
+  const seq = ++todaySeq, msg = $('todayMsg');
+  try {
+    const res = await fetch(SHEET_URL + "?token=" + encodeURIComponent(code));
+    const out = await res.json();
+    if (seq !== todaySeq) return;   // a newer load is on its way
+    if (!out.ok || !Array.isArray(out.rows)) throw new Error();
+    const day = dateStr(new Date());
+    todayRaw = out.rows.filter(x => x[0] === day); todayFetched = Date.now(); msg.hidden = true;
+    try { localStorage.setItem('ggToday', JSON.stringify(todayRaw)); } catch {}
+  } catch { if (seq !== todaySeq) return; msg.textContent = "Couldn't refresh from the sheet."; msg.hidden = false; }
+  renderToday();
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { renderToday(); if (Date.now() - todayFetched > 5 * 60000) loadToday(); } });
+
 $('connectBtn').onclick = connect;
 $('modeTrends').onclick = () => setMode('trends');
 $('rangeSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; trendRange = +b.dataset.r; [...$('rangeSeg').children].forEach(x => x.classList.toggle('on', x === b)); drawTrends(); };
@@ -921,6 +968,7 @@ function fakeReading(high) {
   result = { h2, ch4, ch4Raw: ch4, score: s.shown, deviceScore: s.device, warn: [] };
   rawRecord = { time: new Date().toISOString(), page: VERSION + " practice", result };
   setStage("Done (practice)", "", 100); showResult();
+  const d = new Date(); todayRaw.push([dateStr(d), timeStr(d), '', r1(h2), r1(ch4), 'Practice', '', '', '']); renderToday();   // v1.24
 }
 if (DEMO) { document.body.classList.add('demo'); $('demoCard').hidden = false; $('demoLow').onclick = () => fakeReading(false); $('demoHigh').onclick = () => fakeReading(true); }
 $('modeSibo').onclick = () => setMode('sibo');
@@ -930,7 +978,7 @@ try { const lm = localStorage.getItem('marbleMode'); if (lm === 'sibo' || lm ===
 renderEatBtn();
 $('stopBtn').onclick = stop;
 $('saveBtn').onclick = () => save();
-showQ(); flushQ(); renderSched(); loadSched();
+showQ(); flushQ(); renderSched(); loadSched(); renderToday(); loadToday();
 if ('serviceWorker' in navigator && location.protocol === 'https:') { try { navigator.serviceWorker.register('sw.js'); } catch {} }   // lets the page open with no internet
 </script>
 </body>
