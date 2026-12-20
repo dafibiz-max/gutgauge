@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Gas Gauge v1.24.0 (AIRE 2)</title>
+<title>Gas Gauge v1.24.1 (AIRE 2)</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { color-scheme:light; --bg:#f6f4ef; --card:#fff; --ink:#1f2328; --muted:#6b6f76; --line:#e2ded6; --accent:#2f6f5e; --warn:#a8551b; --bad:#b3261e;
@@ -101,7 +101,7 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
 </head>
 <body>
 <main>
-  <div class="head"><h1>Gas Gauge <span class="small">v1.24.0</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
+  <div class="head"><h1>Gas Gauge <span class="small">v1.24.1</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
   <p class="sub">Your AIRE 2 reader. Numbers are close estimates for now.</p>
 
   <div class="card" id="demoCard" hidden style="border-color:var(--warn)">
@@ -335,7 +335,7 @@ const NUS = n => `6e4000${n}-b5a3-f393-e0a9-e50e24dcca9e`;
 const SVC = { ctrl:U('c000'), opts:U('d000'), sens:NUS('00'), batt:U('e000') };
 const CH = { cmd:U('c001'), state:U('c002'), optW:U('d001'), optR:U('d002'),
              base:NUS('07'), final:NUS('0a'), ens:NUS('09') };
-const VERSION = "Gas Gauge v1.24.0 (2026-12-19)";
+const VERSION = "Gas Gauge v1.24.1 (2026-12-19)";
 
 const $ = id => document.getElementById(id);
 let forceList = false;
@@ -934,7 +934,7 @@ function renderToday() {
   const day = dateStr(new Date());
   const waiting = DEMO ? [] : getQ().map(b => b.reading).map(x => [x.date, x.time, x.score, x.h2, x.ch4, x.beforeFood, x.notes, x.source, x.glucose]);
   const seen = new Set(waiting.map(x => x[0] + x[1]));   // a waiting change replaces the sheet's copy
-  const rows = todayRaw.filter(x => !seen.has(x[0] + x[1])).concat(waiting).filter(x => x[0] === day).map(parseRow).sort((a, b) => a.t - b.t);
+  const rows = todayRaw.filter(x => !seen.has(x[0] + x[1])).concat(waiting).filter(x => x[0] === day).map(parseRow).sort((a, b) => b.t - a.t);   // v1.24.1: newest on top
   $('todayBox').hidden = mode !== 'everyday' || !rows.length;
   $('todayTable').querySelector('tbody').innerHTML = rows.map(r =>
     `<tr><td style="white-space:nowrap">${esc(r.time)}</td><td>${esc(whenText(r))}</td><td class="n${r.du != null && r.du > 4 ? ' hi' : ''}">${r.du == null ? '' : r.du.toFixed(1)}</td><td class="n${r.ch4 != null && r.ch4 >= 10 ? ' hi' : ''}">${r.ch4 == null ? '' : r.ch4.toFixed(1)}</td><td class="n">${r.gl == null ? '' : r.gl.toFixed(0)}</td></tr>`).join('');
