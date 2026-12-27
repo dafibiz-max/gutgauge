@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Gas Gauge v1.24.1 (AIRE 2)</title>
+<title>Gas Gauge v1.25.0 (AIRE 2)</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { color-scheme:light; --bg:#f6f4ef; --card:#fff; --ink:#1f2328; --muted:#6b6f76; --line:#e2ded6; --accent:#2f6f5e; --warn:#a8551b; --bad:#b3261e;
@@ -35,7 +35,7 @@
   .big b { display:block; font-size:28px; }
   .big span { color:var(--muted); font-size:13px; }
   label { font-size:14px; color:var(--muted); display:block; margin:10px 0 4px; }
-  select, input[type=text] { font:inherit; width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--field); color:var(--ink); }
+  select, input[type=text], input[type=time] { font:inherit; width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--field); color:var(--ink); }
   .msg { font-size:14px; margin-top:10px; }
   .ok { color:var(--accent); } .warn { color:var(--warn); } .err { color:var(--bad); }
   .small { font-size:13px; color:var(--muted); }
@@ -101,7 +101,7 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
 </head>
 <body>
 <main>
-  <div class="head"><h1>Gas Gauge <span class="small">v1.24.1</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
+  <div class="head"><h1>Gas Gauge <span class="small">v1.25.0</span></h1><button id="themeBtn" class="secondary themebtn" title="Dark / light">🌙</button></div>
   <p class="sub">Your AIRE 2 reader. Numbers are close estimates for now.</p>
 
   <div class="card" id="demoCard" hidden style="border-color:var(--warn)">
@@ -124,6 +124,13 @@ body.demo #connectBtn, body.demo #stopBtn, body.demo #connHelp { display: none !
       <div class="nexttext" id="siboStatus">Blow once before eating. This is your baseline.</div>
       <div id="siboVerdict" class="verdict"></div>
       <button id="inulinBtn" class="wide" hidden>I took 2 tsp inulin</button>
+      <!-- v1.25: start the test from a baseline already saved on the Everyday tab -->
+      <div id="siboUse" hidden style="margin-top:10px">
+        <label for="inulinTime">What time did you drink the inulin?</label>
+        <input type="time" id="inulinTime">
+        <button id="useBaseBtn" class="wide" style="margin-top:8px">Use today's baseline</button>
+        <p class="small" id="useMsg"></p>
+      </div>
     </div>
     <button id="connectBtn" class="wide">Start reading</button>
     <button id="stopBtn" class="secondary wide" hidden>Stop</button>
@@ -335,7 +342,7 @@ const NUS = n => `6e4000${n}-b5a3-f393-e0a9-e50e24dcca9e`;
 const SVC = { ctrl:U('c000'), opts:U('d000'), sens:NUS('00'), batt:U('e000') };
 const CH = { cmd:U('c001'), state:U('c002'), optW:U('d001'), optR:U('d002'),
              base:NUS('07'), final:NUS('0a'), ens:NUS('09') };
-const VERSION = "Gas Gauge v1.24.1 (2026-12-19)";
+const VERSION = "Gas Gauge v1.25.0 (2026-12-27)";
 
 const $ = id => document.getElementById(id);
 let forceList = false;
@@ -584,6 +591,7 @@ function renderSibo() {
     step.textContent = "SIBO test · Step 3 of 3";
     st.textContent = next ? `Blow at ${timeStr(next)} (reading ${n} of 6).` : "3 hours done.";
   }
+  renderUseBase();
   const rows = s ? [s.baseline, ...s.readings].filter(Boolean) : [];
   $('siboReadBox').hidden = !rows.length;
   $('siboTable').querySelector('tbody').innerHTML = rows.map(r =>
@@ -596,6 +604,45 @@ function nextDue() {
   return null;
 }
 
+function siboJudge(mins, u, rise) {
+  let v = "";
+  if (mins <= 90) { if (u > 6) v = "SIBO very likely (over 6 within 90 min)."; else if (u >= 4 || rise >= 4) v = "Likely SIBO (4–6, or a rise of 4+, within 90 min)."; }
+  else if (u >= 4 || rise >= 4) v = "Rise after 90 min: not definite (could be lower small intestine or colon).";
+  if (v) { sibo.verdict = v + " You can stop."; sibo.done = true; }
+  else if (mins >= 175) { sibo.verdict = "Under 4 the whole time: negative."; sibo.done = true; }
+}
+
+/* ===== v1.25: use the baseline saved on the Everyday tab, plus any after-inulin readings saved there ===== */
+function todayParsed() {
+  const day = dateStr(new Date()), waiting = getQ().map(b => b.reading).map(x => [x.date, x.time, x.score, x.h2, x.ch4, x.beforeFood, x.notes, x.source, x.glucose]);
+  const seen = new Set(waiting.map(x => x[0] + x[1]));
+  return todayRaw.filter(x => !seen.has(x[0] + x[1])).concat(waiting).filter(x => x[0] === day).map(parseRow).filter(r => r.du != null).sort((a, b) => a.t - b.t);
+}
+function savedBase() { return DEMO ? null : todayParsed().filter(r => /^(yes|baseline)/i.test(r.before) && r.du < 3.5).pop() || null; }
+function renderUseBase() {
+  const b = mode === 'sibo' && !(sibo && sibo.baseline) && $('stopBtn').hidden ? savedBase() : null;
+  $('siboUse').hidden = !b;
+  if (b) $('useBaseBtn').textContent = `Use today's baseline (${b.du.toFixed(1)} at ${b.time})`;
+}
+function useBase() {
+  const b = savedBase(), m = /^(\d+):(\d+)/.exec($('inulinTime').value), msg = $('useMsg');
+  if (!b) { msg.textContent = "No baseline found for today."; return; }
+  if (!m) { msg.textContent = "Put in the time first."; return; }
+  const d = new Date(); d.setHours(+m[1], +m[2], 0, 0);
+  if (d > Date.now() || +d < +b.t) { msg.textContent = `Pick a time between ${b.time} and now.`; return; }
+  msg.textContent = "";
+  sibo = { started: +b.t, baseline: { t: +b.t, mins: null, units: b.du, rise: null, h2: b.h2, ch4: b.ch4 || 0 }, inulinAt: +d, readings: [], verdict: "", done: false };
+  for (const r of todayParsed()) {
+    if (sibo.done || +r.t <= +d || !/inulin/i.test(r.before + ' ' + r.notes)) continue;
+    const mins = Math.round((r.t - d) / 60000), u = units(r.h2), rise = u - b.du;
+    sibo.readings.push({ t: +r.t, mins, units: u, rise, h2: r.h2, ch4: r.ch4 || 0 });
+    siboJudge(mins, u, rise);
+  }
+  saveSibo(); renderSibo(); $('resultCard').hidden = true;
+  const next = nextDue();
+  if (next && next - Date.now() > (LEAD + 1) * 60000) setTimer(0, new Date(+next - LEAD * 60000)); else hideTimer();
+}
+
 function siboReading() {
   const now = Date.now(), u = units(result.h2);
   let note;
@@ -606,11 +653,7 @@ function siboReading() {
   } else {
     const mins = DEMO ? (sibo.readings.length + 1) * 30 : Math.round((now - sibo.inulinAt)/60000), rise = u - sibo.baseline.units;
     sibo.readings.push({ t: now, mins, units: u, rise, h2: result.h2, ch4: result.ch4 });
-    let v = "";
-    if (mins <= 90) { if (u > 6) v = "SIBO very likely (over 6 within 90 min)."; else if (u >= 4 || rise >= 4) v = "Likely SIBO (4–6, or a rise of 4+, within 90 min)."; }
-    else if (u >= 4 || rise >= 4) v = "Rise after 90 min: not definite (could be lower small intestine or colon).";
-    if (v) { sibo.verdict = v + " You can stop."; sibo.done = true; }
-    else if (mins >= 175) { sibo.verdict = "Under 4 the whole time: negative."; sibo.done = true; }
+    siboJudge(mins, u, rise);
     note = `SIBO test: ${mins} min after inulin, ${u.toFixed(1)} units (${rise >= 0 ? '+' : ''}${rise.toFixed(1)})` + (sibo.done ? ". " + sibo.verdict : "");
   }
   saveSibo(); renderSibo();
@@ -952,7 +995,7 @@ async function loadToday() {
     todayRaw = out.rows.filter(x => x[0] === day); todayFetched = Date.now(); msg.hidden = true;
     try { localStorage.setItem('ggToday', JSON.stringify(todayRaw)); } catch {}
   } catch { if (seq !== todaySeq) return; msg.textContent = "Couldn't refresh from the sheet."; msg.hidden = false; }
-  renderToday();
+  renderToday(); renderUseBase();
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { renderToday(); if (Date.now() - todayFetched > 5 * 60000) loadToday(); } });
 
@@ -973,6 +1016,7 @@ function fakeReading(high) {
 if (DEMO) { document.body.classList.add('demo'); $('demoCard').hidden = false; $('demoLow').onclick = () => fakeReading(false); $('demoHigh').onclick = () => fakeReading(true); }
 $('modeSibo').onclick = () => setMode('sibo');
 $('inulinBtn').onclick = () => { sibo.inulinAt = Date.now(); saveSibo(); renderSibo(); setTimer(DEMO ? 30 : 30 - LEAD); $('resultCard').hidden = true; setStage("Ready", "", 0); };
+$('useBaseBtn').onclick = useBase;
 $('siboEndBtn').onclick = () => { if (sibo && !sibo.done) { sibo.done = true; saveSibo(); } sibo = null; try { localStorage.removeItem(SIBO_KEY); } catch {} renderSibo(); $('resultCard').hidden = true; $('timerBtn').hidden = true; setStage("Ready", "", 0); };
 try { const lm = localStorage.getItem('marbleMode'); if (lm === 'sibo' || lm === 'trends') setMode(lm); } catch {}
 renderEatBtn();
